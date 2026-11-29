@@ -11,7 +11,7 @@ from app.schemas import (
     CustomerUpdate,
     Order,
 )
-from app.services.restaurant_service import get_menu_item_context
+from app.services.menu_service import get_menu_item_context
 
 
 class WorkflowError(Exception):
