@@ -19,9 +19,9 @@ def isolated_workflow_data(
     source_data = Path(__file__).resolve().parents[1] / "data"
     for repository, field, filename in (
         (repositories.restaurant_repository, "restaurant_file", "restaurants.json"),
-        (repositories.restaurant_repository, "menu_file", "menus.json"),
-        (repositories.restaurant_repository, "category_file", "categories.json"),
-        (repositories.restaurant_repository, "item_file", "items.json"),
+        (repositories.menu_repository, "menu_file", "menus.json"),
+        (repositories.menu_repository, "category_file", "categories.json"),
+        (repositories.menu_repository, "item_file", "items.json"),
         (repositories.workflow_repository, "customer_file", "customers.json"),
         (repositories.workflow_repository, "cart_file", "carts.json"),
         (repositories.workflow_repository, "order_file", "orders.json"),
