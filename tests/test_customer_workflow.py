@@ -22,9 +22,9 @@ def isolated_workflow_data(
         (repositories.menu_repository, "menu_file", "menus.json"),
         (repositories.menu_repository, "category_file", "categories.json"),
         (repositories.menu_repository, "item_file", "items.json"),
-        (repositories.workflow_repository, "customer_file", "customers.json"),
-        (repositories.workflow_repository, "cart_file", "carts.json"),
-        (repositories.workflow_repository, "order_file", "orders.json"),
+        (repositories.customer_repository, "customer_file", "customers.json"),
+        (repositories.cart_repository, "cart_file", "carts.json"),
+        (repositories.cart_repository, "order_file", "orders.json"),
     ):
         isolated_file = tmp_path / filename
         isolated_file.write_bytes((source_data / filename).read_bytes())

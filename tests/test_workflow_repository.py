@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.repositories import customer_repository
+from app.repositories import customer_repository, cart_repository
 
 
 @pytest.fixture
@@ -19,8 +19,8 @@ def isolated_workflow_repository(
         path.write_text("[]\n", encoding="utf-8")
 
     monkeypatch.setattr(customer_repository, "customer_file", files["customers"])
-    monkeypatch.setattr(customer_repository, "cart_file", files["carts"])
-    monkeypatch.setattr(customer_repository, "order_file", files["orders"])
+    monkeypatch.setattr(cart_repository, "cart_file", files["carts"])
+    monkeypatch.setattr(cart_repository, "order_file", files["orders"])
     return files
 
 
@@ -51,18 +51,18 @@ def test_repository_assigns_stable_ids_and_persists_customer_records(
 def test_repository_merges_cart_updates_and_preserves_cart_id(
     isolated_workflow_repository: dict[str, Path],
 ) -> None:
-    created = customer_repository.save_cart(
+    created = cart_repository.save_cart(
         {"customer_id": 7, "restaurant_id": 1, "items": [{"item_id": 1111, "quantity": 1}]}
     )
-    updated = customer_repository.save_cart(
+    updated = cart_repository.save_cart(
         {"customer_id": 7, "restaurant_id": 1, "items": [{"item_id": 1111, "quantity": 3}]}
     )
 
     assert created["id"] == 1
     assert updated["id"] == 1
     assert updated["items"][0]["quantity"] == 3
-    assert customer_repository.get_cart(7) == updated
-    assert customer_repository.get_cart(999) is None
+    assert cart_repository.get_cart(7) == updated
+    assert cart_repository.get_cart(999) is None
 
     records = json.loads(isolated_workflow_repository["carts"].read_text())
     assert len(records) == 1
@@ -72,18 +72,18 @@ def test_repository_merges_cart_updates_and_preserves_cart_id(
 def test_repository_persists_orders_with_stable_ids_and_customer_lookup(
     isolated_workflow_repository: dict[str, Path],
 ) -> None:
-    first = customer_repository.create_order(
+    first = cart_repository.create_order(
         {"customer_id": 7, "restaurant_id": 1, "items": [], "total": 5.0}
     )
-    second = customer_repository.create_order(
+    second = cart_repository.create_order(
         {"customer_id": 8, "restaurant_id": 2, "items": [], "total": 8.0}
     )
 
     assert first["id"] == 1
     assert second["id"] == 2
-    assert customer_repository.get_order(1) == first
-    assert customer_repository.get_customer_orders(7) == [first]
-    assert customer_repository.get_customer_orders(8) == [second]
+    assert cart_repository.get_order(1) == first
+    assert cart_repository.get_customer_orders(7) == [first]
+    assert cart_repository.get_customer_orders(8) == [second]
 
     records = json.loads(isolated_workflow_repository["orders"].read_text())
     assert [record["id"] for record in records] == [1, 2]
