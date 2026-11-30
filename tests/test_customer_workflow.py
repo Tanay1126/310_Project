@@ -160,7 +160,7 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     assert second_restaurant_item.status_code == 409
 
     # Simulate a menu price change after the customer adds the item.
-    items = json.loads(repositories.restaurant_repository.item_file.read_text())
+    items = json.loads(repositories.menu_repository.item_file.read_text())
     items[0]["price"] = 6.25
     repositories.menu_repository.item_file.write_text(json.dumps(items))
 
@@ -194,7 +194,7 @@ def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
     )
 
     update_response = client.patch(
-        "/menus/1/menu-items/1111",
+        "/restaurants/1/menu-items/1111",
         json={"available": False},
     )
     assert update_response.status_code == 200

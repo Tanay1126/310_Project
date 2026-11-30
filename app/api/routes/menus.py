@@ -20,7 +20,7 @@ from app.services.restaurant_service import (
     get_restaurant,
 )
 
-router = APIRouter(prefix="/menus", tags=["menus"])
+router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 
 @router.get(
     "/{id}/menus",

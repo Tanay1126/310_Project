@@ -37,11 +37,11 @@ def test_restaurant_search_and_filters(isolated_data: tuple[Path, bytes]) -> Non
 
 
 def test_read_menu_and_its_items(isolated_data: tuple[Path, bytes]) -> None:
-    response = client.get("/menus/1/menus/11")
+    response = client.get("/restaurants/1/menus/11")
     assert response.status_code == 200
     assert response.json()["categories"][0]["items"][0]["name"] == "Mochi"
 
-    response = client.get("/menus/1/menus/11/items")
+    response = client.get("/restaurants/1/menus/11/items")
     assert response.status_code == 200
     assert [item["id"] for item in response.json()] == [1111]
 
@@ -72,7 +72,7 @@ def test_create_and_update_restaurant(
 
 def test_create_read_and_update_menu_item(isolated_data: tuple[Path, bytes]) -> None:
     response = client.post(
-        "/menus/1/menu-items",
+        "/restaurants/1/menu-items",
         json={"category_id": 111, "name": "Dorayaki", "price": 4.25},
     )
     assert response.status_code == 201
@@ -83,7 +83,7 @@ def test_create_read_and_update_menu_item(isolated_data: tuple[Path, bytes]) -> 
     assert response.json()["name"] == "Dorayaki"
 
     response = client.patch(
-        f"/menus/1/menu-items/{item_id}",
+        f"/restaurants/1/menu-items/{item_id}",
         json={"price": 4.5},
     )
     assert response.status_code == 200
