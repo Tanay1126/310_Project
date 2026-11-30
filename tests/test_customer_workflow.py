@@ -67,7 +67,7 @@ def test_registration_authentication_and_customer_ownership(
     # Password data must be stored securely and excluded from the response.
     assert customer["role"] == "customer"
     assert "password_hash" not in customer
-    persisted_customer = repositories.workflow_repository.get_customer(customer["id"])
+    persisted_customer = repositories.customer_repository.get_customer(customer["id"])
     assert persisted_customer is not None
     assert persisted_customer["password_hash"] != "CorrectHorse123"
     assert "password" not in persisted_customer
@@ -178,7 +178,7 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     assert cart["items"] == []
     assert cart["total"] == 0
     assert client.get(f"/customers/me/orders/{order['id']}", headers=headers).json() == order
-    assert json.loads(repositories.workflow_repository.order_file.read_text())[0]["id"] == order["id"]
+    assert json.loads(repositories.customer_repository.order_file.read_text())[0]["id"] == order["id"]
 
 
 def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
@@ -210,7 +210,7 @@ def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
     response = client.post("/customers/me/checkout", headers=headers)
     assert response.status_code == 409
     assert client.get("/customers/me/cart", headers=headers).json()["items"][0]["item_id"] == 1111
-    assert json.loads(repositories.workflow_repository.order_file.read_text()) == []
+    assert json.loads(repositories.customer_repository.order_file.read_text()) == []
 
 
 def test_cart_quantity_remove_clear_and_empty_checkout(
