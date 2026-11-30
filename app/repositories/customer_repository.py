@@ -5,8 +5,6 @@ from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 customer_file = DATA_DIR / "customers.json"
-cart_file = DATA_DIR / "carts.json"
-order_file = DATA_DIR / "orders.json"
 
 
 def _read_records(data_file: Path) -> list[dict[str, Any]]:
@@ -62,55 +60,3 @@ def update_customer(
     customer.update(changes)
     _write_records(customer_file, customers)
     return customer
-
-
-def get_cart(customer_id: int) -> dict[str, Any] | None:
-    return next(
-        (record for record in _read_records(cart_file) if record["customer_id"] == customer_id),
-        None,
-    )
-
-
-def save_cart(cart: dict[str, Any]) -> dict[str, Any]:
-    carts = _read_records(cart_file)
-    existing = next(
-        (record for record in carts if record["customer_id"] == cart["customer_id"]),
-        None,
-    )
-    if existing is None:
-        cart = {
-            "id": max((record["id"] for record in carts), default=0) + 1,
-            **cart,
-        }
-        carts.append(cart)
-    else:
-        cart = {**cart, "id": existing["id"]}
-        existing.update(cart)
-    _write_records(cart_file, carts)
-    return cart
-
-
-def create_order(order: dict[str, Any]) -> dict[str, Any]:
-    orders = _read_records(order_file)
-    order = {
-        "id": max((record["id"] for record in orders), default=0) + 1,
-        **order,
-    }
-    orders.append(order)
-    _write_records(order_file, orders)
-    return order
-
-
-def get_order(order_id: int) -> dict[str, Any] | None:
-    return next(
-        (record for record in _read_records(order_file) if record["id"] == order_id),
-        None,
-    )
-
-
-def get_customer_orders(customer_id: int) -> list[dict[str, Any]]:
-    return [
-        record
-        for record in _read_records(order_file)
-        if record["customer_id"] == customer_id
-    ]
