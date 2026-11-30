@@ -1,7 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
-from app.repositories import customer_repository
+from app.repositories import cart_repository
 from app.cart_schemas import(
     Cart,
     CartLine,
@@ -19,10 +19,10 @@ class WorkflowError(Exception):
 
 def _get_or_create_cart(customer_id: int) -> dict[str, Any]:
     # Customers receive an empty cart automatically on their first cart operation.
-    cart = customer_repository.get_cart(customer_id)
+    cart = cart_repository.get_cart(customer_id)
     if cart is not None:
         return cart
-    return customer_repository.save_cart(
+    return cart_repository.save_cart(
         {"customer_id": customer_id, "restaurant_id": None, "items": []}
     )
 
@@ -85,7 +85,7 @@ def add_cart_item(customer_id: int, item_id: int, quantity: int) -> Cart:
     else:
         cart["items"].append({"item_id": item_id, "quantity": quantity})
     cart["restaurant_id"] = restaurant_id
-    customer_repository.save_cart(cart)
+    cart_repository.save_cart(cart)
     return get_cart(customer_id)
 
 
@@ -98,7 +98,7 @@ def update_cart_item(customer_id: int, item_id: int, quantity: int) -> Cart:
     if entry is None:
         raise WorkflowError("Cart item not found", 404)
     entry["quantity"] = quantity
-    customer_repository.save_cart(cart)
+    cart_repository.save_cart(cart)
     return get_cart(customer_id)
 
 
@@ -111,7 +111,7 @@ def remove_cart_item(customer_id: int, item_id: int) -> Cart:
     cart["items"] = remaining
     if not remaining:
         cart["restaurant_id"] = None
-    customer_repository.save_cart(cart)
+    cart_repository.save_cart(cart)
     return get_cart(customer_id)
 
 
@@ -119,7 +119,7 @@ def clear_cart(customer_id: int) -> Cart:
     cart = _get_or_create_cart(customer_id)
     cart["items"] = []
     cart["restaurant_id"] = None
-    customer_repository.save_cart(cart)
+    cart_repository.save_cart(cart)
     return get_cart(customer_id)
 
 
@@ -153,7 +153,7 @@ def checkout(customer: Customer) -> Order:
         )
     subtotal = _money(sum(line.line_total for line in lines))
     # Persist a snapshot of names and prices before clearing the customer's cart.
-    order_record = customer_repository.create_order(
+    order_record = cart_repository.create_order(
         {
             "customer_id": customer.id,
             "restaurant_id": cart["restaurant_id"],
@@ -167,12 +167,12 @@ def checkout(customer: Customer) -> Order:
     )
     cart["items"] = []
     cart["restaurant_id"] = None
-    customer_repository.save_cart(cart)
+    cart_repository.save_cart(cart)
     return Order.model_validate(order_record)
 
 
 def get_order_for_customer(customer_id: int, order_id: int) -> Order:
-    order = customer_repository.get_order(order_id)
+    order = cart_repository.get_order(order_id)
     if order is None or order["customer_id"] != customer_id:
         raise WorkflowError("Order not found", 404)
     return Order.model_validate(order)
@@ -181,5 +181,5 @@ def get_order_for_customer(customer_id: int, order_id: int) -> Order:
 def list_customer_orders(customer_id: int) -> list[Order]:
     return [
         Order.model_validate(order)
-        for order in customer_repository.get_customer_orders(customer_id)
+        for order in cart_repository.get_customer_orders(customer_id)
     ]
