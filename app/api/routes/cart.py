@@ -10,7 +10,7 @@ from app.cart_schemas import(
 from app.customer_schemas import(
     Customer
 )
-from app.services import customer_service
+from app.services import cart_service
 from app.services.customer_service import WorkflowError
 
 router = APIRouter(prefix="/customers", tags=["customers"])
@@ -28,7 +28,7 @@ def _handle_workflow_error(error: WorkflowError) -> HTTPException:
 )
 def read_cart(customer: Customer = Depends(get_current_customer)) -> Cart:
     # The service creates the customer's active cart when it does not exist.
-    return customer_service.get_cart(customer.id)
+    return cart_service.get_cart(customer.id)
 
 
 @router.post(
@@ -47,7 +47,7 @@ def add_cart_item(
     customer: Customer = Depends(get_current_customer),
 ) -> Cart:
     try:
-        return customer_service.add_cart_item(
+        return cart_service.add_cart_item(
             customer.id, item.item_id, item.quantity
         )
     except WorkflowError as error:
@@ -70,7 +70,7 @@ def edit_cart_item(
     customer: Customer = Depends(get_current_customer),
 ) -> Cart:
     try:
-        return customer_service.update_cart_item(
+        return cart_service.update_cart_item(
             customer.id, item_id, changes.quantity
         )
     except WorkflowError as error:
@@ -88,7 +88,7 @@ def delete_cart_item(
     customer: Customer = Depends(get_current_customer),
 ) -> Cart:
     try:
-        return customer_service.remove_cart_item(customer.id, item_id)
+        return cart_service.remove_cart_item(customer.id, item_id)
     except WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
@@ -100,7 +100,7 @@ def delete_cart_item(
     responses={401: {"description": "Authentication required"}},
 )
 def delete_cart(customer: Customer = Depends(get_current_customer)) -> Cart:
-    return customer_service.clear_cart(customer.id)
+    return cart_service.clear_cart(customer.id)
 
 
 @router.post(
@@ -122,7 +122,7 @@ def create_order(
 ) -> Order:
     # Checkout revalidates the cart and only clears it after order persistence.
     try:
-        return customer_service.checkout(customer)
+        return cart_service.checkout(customer)
     except WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
@@ -136,7 +136,7 @@ def create_order(
 def read_customer_orders(
     customer: Customer = Depends(get_current_customer),
 ) -> list[Order]:
-    return customer_service.list_customer_orders(customer.id)
+    return cart_service.list_customer_orders(customer.id)
 
 
 @router.get(
@@ -153,6 +153,6 @@ def read_customer_order(
     customer: Customer = Depends(get_current_customer),
 ) -> Order:
     try:
-        return customer_service.get_order_for_customer(customer.id, order_id)
+        return cart_service.get_order_for_customer(customer.id, order_id)
     except WorkflowError as error:
         raise _handle_workflow_error(error) from error
