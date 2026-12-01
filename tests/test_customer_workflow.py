@@ -19,12 +19,12 @@ def isolated_workflow_data(
     source_data = Path(__file__).resolve().parents[1] / "data"
     for repository, field, filename in (
         (repositories.restaurant_repository, "restaurant_file", "restaurants.json"),
-        (repositories.restaurant_repository, "menu_file", "menus.json"),
-        (repositories.restaurant_repository, "category_file", "categories.json"),
-        (repositories.restaurant_repository, "item_file", "items.json"),
-        (repositories.workflow_repository, "customer_file", "customers.json"),
-        (repositories.workflow_repository, "cart_file", "carts.json"),
-        (repositories.workflow_repository, "order_file", "orders.json"),
+        (repositories.menu_repository, "menu_file", "menus.json"),
+        (repositories.menu_repository, "category_file", "categories.json"),
+        (repositories.menu_repository, "item_file", "items.json"),
+        (repositories.customer_repository, "customer_file", "customers.json"),
+        (repositories.cart_repository, "cart_file", "carts.json"),
+        (repositories.cart_repository, "order_file", "orders.json"),
     ):
         isolated_file = tmp_path / filename
         isolated_file.write_bytes((source_data / filename).read_bytes())
@@ -67,7 +67,7 @@ def test_registration_authentication_and_customer_ownership(
     # Password data must be stored securely and excluded from the response.
     assert customer["role"] == "customer"
     assert "password_hash" not in customer
-    persisted_customer = repositories.workflow_repository.get_customer(customer["id"])
+    persisted_customer = repositories.customer_repository.get_customer(customer["id"])
     assert persisted_customer is not None
     assert persisted_customer["password_hash"] != "CorrectHorse123"
     assert "password" not in persisted_customer
@@ -160,9 +160,9 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     assert second_restaurant_item.status_code == 409
 
     # Simulate a menu price change after the customer adds the item.
-    items = json.loads(repositories.restaurant_repository.item_file.read_text())
+    items = json.loads(repositories.menu_repository.item_file.read_text())
     items[0]["price"] = 6.25
-    repositories.restaurant_repository.item_file.write_text(json.dumps(items))
+    repositories.menu_repository.item_file.write_text(json.dumps(items))
 
     order_response = client.post("/customers/me/checkout", headers=headers)
     # Checkout should use the new price and preserve it in the order.
@@ -178,7 +178,7 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     assert cart["items"] == []
     assert cart["total"] == 0
     assert client.get(f"/customers/me/orders/{order['id']}", headers=headers).json() == order
-    assert json.loads(repositories.workflow_repository.order_file.read_text())[0]["id"] == order["id"]
+    assert json.loads(repositories.cart_repository.order_file.read_text())[0]["id"] == order["id"]
 
 
 def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
@@ -210,7 +210,7 @@ def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
     response = client.post("/customers/me/checkout", headers=headers)
     assert response.status_code == 409
     assert client.get("/customers/me/cart", headers=headers).json()["items"][0]["item_id"] == 1111
-    assert json.loads(repositories.workflow_repository.order_file.read_text()) == []
+    assert json.loads(repositories.cart_repository.order_file.read_text()) == []
 
 
 def test_cart_quantity_remove_clear_and_empty_checkout(

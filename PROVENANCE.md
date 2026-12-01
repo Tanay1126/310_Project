@@ -49,3 +49,6 @@ AI GENERATED
 
 Asked CoPilot to add any details in README that arent stated 
 AI GENERATED
+
+Understood failing tests due to missing criteria in cart.py workflow
+AI ASSISTED

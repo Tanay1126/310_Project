@@ -9,8 +9,8 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.repositories import workflow_repository
-from app.schemas import Customer
+from app.repositories import customer_repository
+from app.customer_schemas import Customer
 
 
 _TOKEN_SECRET = secrets.token_bytes(32)
@@ -106,7 +106,7 @@ def get_current_customer(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Customer role required",
         )
-    customer = workflow_repository.get_customer(claims["sub"])
+    customer = customer_repository.get_customer(claims["sub"])
     if (
         customer is None
         or not customer["active"]
