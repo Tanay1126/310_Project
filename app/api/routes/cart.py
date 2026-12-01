@@ -11,11 +11,10 @@ from app.customer_schemas import(
     Customer
 )
 from app.services import cart_service
-from app.services.customer_service import WorkflowError
 
 router = APIRouter(prefix="/customers", tags=["customers"])
 
-def _handle_workflow_error(error: WorkflowError) -> HTTPException:
+def _handle_workflow_error(error: cart_service.WorkflowError) -> HTTPException:
     # Translate service workflow failures into consistent API responses.
     return HTTPException(status_code=error.status_code, detail=str(error))
 
@@ -50,7 +49,7 @@ def add_cart_item(
         return cart_service.add_cart_item(
             customer.id, item.item_id, item.quantity
         )
-    except WorkflowError as error:
+    except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
 
@@ -73,7 +72,7 @@ def edit_cart_item(
         return cart_service.update_cart_item(
             customer.id, item_id, changes.quantity
         )
-    except WorkflowError as error:
+    except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
 
@@ -89,7 +88,7 @@ def delete_cart_item(
 ) -> Cart:
     try:
         return cart_service.remove_cart_item(customer.id, item_id)
-    except WorkflowError as error:
+    except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
 
@@ -123,7 +122,7 @@ def create_order(
     # Checkout revalidates the cart and only clears it after order persistence.
     try:
         return cart_service.checkout(customer)
-    except WorkflowError as error:
+    except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
 
 
@@ -154,5 +153,5 @@ def read_customer_order(
 ) -> Order:
     try:
         return cart_service.get_order_for_customer(customer.id, order_id)
-    except WorkflowError as error:
+    except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
