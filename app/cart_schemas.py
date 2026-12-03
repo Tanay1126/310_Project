@@ -1,4 +1,16 @@
+from enum import StrEnum
+
 from pydantic import BaseModel, Field, field_validator
+
+
+class OrderStatus(StrEnum):
+    PLACED = "placed"
+    CONFIRMED = "confirmed"
+    PREPARING = "preparing"
+    READY = "ready"
+    OUT_FOR_DELIVERY = "out_for_delivery"
+    DELIVERED = "delivered"
+    CANCELLED = "cancelled"
 
 
 class CartItemRequest(BaseModel):
@@ -37,4 +49,8 @@ class Order(BaseModel):
     items: list[CartLine]
     subtotal: float
     total: float
-    status: str = "placed"
+    status: OrderStatus = OrderStatus.PLACED
+
+
+class OrderStatusUpdate(BaseModel):
+    status: OrderStatus
