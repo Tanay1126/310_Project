@@ -79,6 +79,11 @@ HTTP bearer security scheme. Swagger UI is available at [`/docs`](http://127.0.0
 | `POST` | `/customers/me/checkout` | Bearer | Revalidate and persist the cart as an order; returns `201` |
 | `GET` | `/customers/me/orders` | Bearer | List orders owned by the customer |
 | `GET` | `/customers/me/orders/{order_id}` | Bearer | Get one owned order |
+| `POST` | `/customers/me/orders/{order_id}/cancel` | Bearer | Cancel an owned order while placed or confirmed |
+| `POST` | `/manager/login` | None | Sign in as the configured restaurant manager |
+| `GET` | `/orders` | Manager bearer | List orders for management |
+| `GET` | `/orders/{order_id}` | Manager bearer | Get an order for management |
+| `PATCH` | `/orders/{order_id}/status` | Manager bearer | Advance an order through a valid lifecycle state |
 
 ### Authentication
 
@@ -94,6 +99,24 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/customers/me/cart" -Headers $heade
 ```
 
 Access tokens expire after 12 hours and are invalidated when the application restarts.
+
+### Order lifecycle
+
+Orders progress through `placed` → `confirmed` → `preparing` → `ready` →
+`out_for_delivery` → `delivered`. Customers may cancel their own order while it is
+`placed` or `confirmed`; terminal orders and invalid transitions are rejected.
+
+Configure the manager credentials in the environment before starting the application.
+There is no default manager account:
+
+```powershell
+$env:ORDER_MANAGER_EMAIL = "manager@example.com"
+$env:ORDER_MANAGER_PASSWORD = "replace-with-a-private-password"
+```
+
+Sign in at `/manager/login` with those credentials, then send the returned bearer
+token to `PATCH /orders/{order_id}/status` with a JSON body such as
+`{"status":"confirmed"}`. Never commit real manager credentials.
 
 ### Response and error conventions
 

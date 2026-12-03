@@ -155,3 +155,23 @@ def read_customer_order(
         return cart_service.get_order_for_customer(customer.id, order_id)
     except cart_service.WorkflowError as error:
         raise _handle_workflow_error(error) from error
+
+
+@router.post(
+    "/me/orders/{order_id}/cancel",
+    response_model=Order,
+    summary="Cancel an eligible order",
+    responses={
+        401: {"description": "Authentication required"},
+        404: {"description": "Order not found"},
+        409: {"description": "Order is not eligible for cancellation"},
+    },
+)
+def cancel_customer_order(
+    order_id: int,
+    customer: Customer = Depends(get_current_customer),
+) -> Order:
+    try:
+        return cart_service.cancel_customer_order(customer.id, order_id)
+    except cart_service.WorkflowError as error:
+        raise _handle_workflow_error(error) from error
