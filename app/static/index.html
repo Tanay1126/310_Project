@@ -84,6 +84,7 @@
     .message { min-height: 1.4rem; margin: .8rem 0 0; color: #526671; }
 
     form { display: grid; gap: .8rem; }
+    form[hidden] { display: none; }
     label { display: grid; gap: .3rem; font-weight: 600; }
     input, textarea {
       width: 100%;
@@ -217,6 +218,20 @@
       <h2>Order history</h2>
       <div id="order-list" aria-live="polite"></div>
     </section>
+
+    <section id="manager-workflow" aria-labelledby="manager-heading">
+      <h2 id="manager-heading">Restaurant manager</h2>
+      <form id="manager-login-form">
+        <h3>Manager sign in</h3>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in as manager</button>
+      </form>
+      <p class="hint">Manager credentials must be configured by the application operator.</p>
+      <button id="manager-sign-out" class="secondary" type="button" hidden>Sign out manager</button>
+      <p id="manager-message" class="message" role="status"></p>
+      <div id="manager-order-list" aria-live="polite" hidden></div>
+    </section>
   </main>
 
   <script>
@@ -236,8 +251,21 @@
     const cartTotal = document.querySelector("#cart-total");
     const cartMessage = document.querySelector("#cart-message");
     const orderList = document.querySelector("#order-list");
+    const managerLoginForm = document.querySelector("#manager-login-form");
+    const managerSignOutButton = document.querySelector("#manager-sign-out");
+    const managerMessage = document.querySelector("#manager-message");
+    const managerOrderList = document.querySelector("#manager-order-list");
     let signedInCustomer = null;
     let currentFilters = {};
+    const orderTransitions = {
+      placed: ["confirmed", "cancelled"],
+      confirmed: ["preparing", "cancelled"],
+      preparing: ["ready"],
+      ready: ["out_for_delivery"],
+      out_for_delivery: ["delivered"],
+      delivered: [],
+      cancelled: []
+    };
 
     function addText(parent, tagName, text, className) {
       const element = document.createElement(tagName);
@@ -250,7 +278,9 @@
     async function requestJson(url, options = {}) {
       const headers = new Headers(options.headers || {});
       const token = sessionStorage.getItem("access_token");
-      if (token) headers.set("Authorization", `Bearer ${token}`);
+      if (token && !headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
       const response = await fetch(url, { ...options, headers });
       if (!response.ok) {
         let message = `Request failed (${response.status})`;
@@ -263,6 +293,13 @@
         throw new Error(message);
       }
       return response.json();
+    }
+
+    async function managerRequestJson(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      const token = sessionStorage.getItem("manager_access_token");
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      return requestJson(url, { ...options, headers });
     }
 
     function setSignedIn(customer) {
@@ -368,11 +405,98 @@
           const row = document.createElement("article");
           row.className = "order-card";
           const names = order.items.map(item => `${item.quantity} × ${item.name}`).join(", ");
-          addText(row, "p", `Order #${order.id}: ${names} — $${order.total.toFixed(2)}`);
+          addText(
+            row,
+            "p",
+            `Order #${order.id} (${order.status}): ${names} — $${order.total.toFixed(2)}`
+          );
+          if (["placed", "confirmed"].includes(order.status)) {
+            const cancelButton = document.createElement("button");
+            cancelButton.type = "button";
+            cancelButton.className = "secondary";
+            cancelButton.textContent = "Cancel order";
+            cancelButton.addEventListener("click", async () => {
+              try {
+                await requestJson(`/customers/me/orders/${order.id}/cancel`, {
+                  method: "POST"
+                });
+                await loadOrders();
+              } catch (error) {
+                cartMessage.textContent = `Could not cancel order: ${error.message}`;
+              }
+            });
+            row.append(cancelButton);
+          }
           orderList.append(row);
         }
       } catch (error) {
         addText(orderList, "p", `Could not load orders: ${error.message}`, "muted");
+      }
+    }
+
+    function setManagerSignedIn(authenticated) {
+      managerLoginForm.hidden = authenticated;
+      managerSignOutButton.hidden = !authenticated;
+      managerOrderList.hidden = !authenticated;
+      if (!authenticated) managerOrderList.replaceChildren();
+    }
+
+    async function loadManagerOrders() {
+      try {
+        const orders = await managerRequestJson("/orders");
+        managerOrderList.replaceChildren();
+        managerMessage.textContent = "";
+        if (!orders.length) {
+          addText(managerOrderList, "p", "No orders to manage.", "muted");
+          return;
+        }
+        for (const order of orders) {
+          const row = document.createElement("article");
+          row.className = "order-card";
+          const names = order.items.map(item => `${item.quantity} × ${item.name}`).join(", ");
+          addText(
+            row,
+            "p",
+            `Order #${order.id} (${order.status}): ${names} — $${order.total.toFixed(2)}`
+          );
+          const availableStatuses = orderTransitions[order.status] || [];
+          if (availableStatuses.length) {
+            const form = document.createElement("form");
+            form.className = "actions";
+            const label = document.createElement("label");
+            label.textContent = "Next status";
+            const select = document.createElement("select");
+            for (const status of availableStatuses) {
+              const option = document.createElement("option");
+              option.value = status;
+              option.textContent = status.replace(/_/g, " ");
+              select.append(option);
+            }
+            label.append(select);
+            const updateButton = document.createElement("button");
+            updateButton.type = "submit";
+            updateButton.textContent = "Update order";
+            form.append(label, updateButton);
+            form.addEventListener("submit", async event => {
+              event.preventDefault();
+              try {
+                await managerRequestJson(`/orders/${order.id}/status`, {
+                  method: "PATCH",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ status: select.value })
+                });
+                await loadManagerOrders();
+              } catch (error) {
+                managerMessage.textContent = `Could not update order: ${error.message}`;
+              }
+            });
+            row.append(form);
+          }
+          managerOrderList.append(row);
+        }
+        managerMessage.textContent = "";
+      } catch (error) {
+        managerMessage.textContent = `Could not load orders: ${error.message}`;
       }
     }
 
@@ -553,6 +677,34 @@
       accountMessage.textContent = "You have signed out.";
     });
 
+    managerLoginForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      managerMessage.textContent = "Signing in…";
+      const values = new FormData(managerLoginForm);
+      try {
+        const result = await requestJson("/manager/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: values.get("email"),
+            password: values.get("password")
+          })
+        });
+        sessionStorage.setItem("manager_access_token", result.access_token);
+        managerLoginForm.reset();
+        setManagerSignedIn(true);
+        await loadManagerOrders();
+      } catch (error) {
+        managerMessage.textContent = `Could not sign in: ${error.message}`;
+      }
+    });
+
+    managerSignOutButton.addEventListener("click", () => {
+      sessionStorage.removeItem("manager_access_token");
+      setManagerSignedIn(false);
+      managerMessage.textContent = "Manager signed out.";
+    });
+
     document.querySelector("#clear-cart").addEventListener("click", async () => {
       try {
         await requestJson("/customers/me/cart", { method: "DELETE" });
@@ -607,6 +759,10 @@
           sessionStorage.removeItem("access_token");
           setSignedIn(null);
         });
+    }
+    if (sessionStorage.getItem("manager_access_token")) {
+        setManagerSignedIn(true);
+        loadManagerOrders();
     }
     loadRestaurants();
   </script>
