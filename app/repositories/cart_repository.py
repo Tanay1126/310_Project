@@ -55,6 +55,21 @@ def create_order(order: dict[str, Any]) -> dict[str, Any]:
     return order
 
 
+def update_order_status(
+    order_id: int, status: str
+) -> dict[str, Any] | None:
+    orders = _read_records(order_file)
+    order = next(
+        (record for record in orders if record["id"] == order_id),
+        None,
+    )
+    if order is None:
+        return None
+    order["status"] = status
+    _write_records(order_file, orders)
+    return order
+
+
 def get_order(order_id: int) -> dict[str, Any] | None:
     return next(
         (record for record in _read_records(order_file) if record["id"] == order_id),
@@ -68,3 +83,7 @@ def get_customer_orders(customer_id: int) -> list[dict[str, Any]]:
         for record in _read_records(order_file)
         if record["customer_id"] == customer_id
     ]
+
+
+def get_orders() -> list[dict[str, Any]]:
+    return _read_records(order_file)

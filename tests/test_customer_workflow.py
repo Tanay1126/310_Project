@@ -11,6 +11,32 @@ from app.main import app
 client = TestClient(app)
 
 
+def place_order(headers: dict[str, str]) -> dict:
+    add_item = client.post(
+        "/customers/me/cart/items",
+        headers=headers,
+        json={"item_id": 1111, "quantity": 1},
+    )
+    assert add_item.status_code == 200
+    response = client.post("/customers/me/checkout", headers=headers)
+    assert response.status_code == 201
+    return response.json()
+
+
+def sign_in_manager(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    monkeypatch.setenv("ORDER_MANAGER_EMAIL", "manager@example.com")
+    monkeypatch.setenv("ORDER_MANAGER_PASSWORD", "ManagerPassword123")
+    response = client.post(
+        "/manager/login",
+        json={
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
 @pytest.fixture
 def isolated_workflow_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -282,3 +308,157 @@ def test_orders_are_not_visible_to_other_customers_and_openapi_documents_workflo
     assert "BearerAuth" in str(schema["paths"]["/customers/me/cart"]["get"]["security"])
     assert "/customers/me/checkout" in schema["paths"]
     assert "Revalidates the customer" in schema["paths"]["/customers/me/checkout"]["post"]["description"]
+
+
+def test_manager_can_progress_order_through_valid_lifecycle(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    order = place_order(customer_headers)
+    manager_headers = sign_in_manager(monkeypatch)
+
+    manager_orders = client.get("/orders", headers=manager_headers)
+    assert manager_orders.status_code == 200
+    assert [entry["id"] for entry in manager_orders.json()] == [order["id"]]
+    manager_order = client.get(
+        f"/orders/{order['id']}",
+        headers=manager_headers,
+    )
+    assert manager_order.status_code == 200
+    assert manager_order.json()["status"] == "placed"
+
+    for next_status in (
+        "confirmed",
+        "preparing",
+        "ready",
+        "out_for_delivery",
+        "delivered",
+    ):
+        response = client.patch(
+            f"/orders/{order['id']}/status",
+            headers=manager_headers,
+            json={"status": next_status},
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == next_status
+
+    persisted_orders = json.loads(repositories.cart_repository.order_file.read_text())
+    assert persisted_orders[0]["status"] == "delivered"
+
+
+def test_order_status_updates_reject_unauthorized_and_invalid_transitions(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    order = place_order(customer_headers)
+
+    unauthenticated_update = client.patch(
+        f"/orders/{order['id']}/status",
+        json={"status": "confirmed"},
+    )
+    assert unauthenticated_update.status_code == 401
+    customer_list = client.get("/orders", headers=customer_headers)
+    assert customer_list.status_code == 403
+
+    customer_update = client.patch(
+        f"/orders/{order['id']}/status",
+        headers=customer_headers,
+        json={"status": "confirmed"},
+    )
+    assert customer_update.status_code == 403
+
+    manager_headers = sign_in_manager(monkeypatch)
+    skipped_status = client.patch(
+        f"/orders/{order['id']}/status",
+        headers=manager_headers,
+        json={"status": "preparing"},
+    )
+    assert skipped_status.status_code == 409
+
+    unknown_status = client.patch(
+        f"/orders/{order['id']}/status",
+        headers=manager_headers,
+        json={"status": "shipped"},
+    )
+    assert unknown_status.status_code == 422
+    assert client.get(
+        f"/customers/me/orders/{order['id']}",
+        headers=customer_headers,
+    ).json()["status"] == "placed"
+
+
+def test_manager_login_requires_configured_credentials(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ORDER_MANAGER_EMAIL", raising=False)
+    monkeypatch.delenv("ORDER_MANAGER_PASSWORD", raising=False)
+
+    response = client.post(
+        "/manager/login",
+        json={
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert response.status_code == 503
+
+
+def test_customer_can_cancel_only_their_eligible_orders(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    owner_headers = {"Authorization": f"Bearer {sign_in()}"}
+    order = place_order(owner_headers)
+
+    register_customer("other@example.com")
+    other_headers = {"Authorization": f"Bearer {sign_in('other@example.com')}"}
+    other_cancel = client.post(
+        f"/customers/me/orders/{order['id']}/cancel",
+        headers=other_headers,
+    )
+    assert other_cancel.status_code == 404
+
+    placed_cancel = client.post(
+        f"/customers/me/orders/{order['id']}/cancel",
+        headers=owner_headers,
+    )
+    assert placed_cancel.status_code == 200
+    assert placed_cancel.json()["status"] == "cancelled"
+
+    second_order = place_order(owner_headers)
+    manager_headers = sign_in_manager(monkeypatch)
+    confirmed = client.patch(
+        f"/orders/{second_order['id']}/status",
+        headers=manager_headers,
+        json={"status": "confirmed"},
+    )
+    assert confirmed.status_code == 200
+    confirmed_cancel = client.post(
+        f"/customers/me/orders/{second_order['id']}/cancel",
+        headers=owner_headers,
+    )
+    assert confirmed_cancel.status_code == 200
+    assert confirmed_cancel.json()["status"] == "cancelled"
+
+    third_order = place_order(owner_headers)
+    client.patch(
+        f"/orders/{third_order['id']}/status",
+        headers=manager_headers,
+        json={"status": "confirmed"},
+    )
+    client.patch(
+        f"/orders/{third_order['id']}/status",
+        headers=manager_headers,
+        json={"status": "preparing"},
+    )
+    ineligible_cancel = client.post(
+        f"/customers/me/orders/{third_order['id']}/cancel",
+        headers=owner_headers,
+    )
+    assert ineligible_cancel.status_code == 409

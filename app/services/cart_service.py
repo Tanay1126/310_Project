@@ -6,6 +6,7 @@ from app.schemas.cart_schemas import(
     Cart,
     CartLine,
     Order,
+    OrderStatus,
 )
 from app.services.menu_service import get_menu_item_context
 from app.schemas.customer_schemas import(
@@ -16,6 +17,18 @@ class WorkflowError(Exception):
     def __init__(self, message: str, status_code: int) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+_ORDER_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
+    OrderStatus.PLACED: {OrderStatus.CONFIRMED, OrderStatus.CANCELLED},
+    OrderStatus.CONFIRMED: {OrderStatus.PREPARING, OrderStatus.CANCELLED},
+    OrderStatus.PREPARING: {OrderStatus.READY},
+    OrderStatus.READY: {OrderStatus.OUT_FOR_DELIVERY},
+    OrderStatus.OUT_FOR_DELIVERY: {OrderStatus.DELIVERED},
+    OrderStatus.DELIVERED: set(),
+    OrderStatus.CANCELLED: set(),
+}
+
 
 def _get_or_create_cart(customer_id: int) -> dict[str, Any]:
     # Customers receive an empty cart automatically on their first cart operation.
@@ -162,7 +175,7 @@ def checkout(customer: Customer) -> Order:
             "items": [line.model_dump() for line in lines],
             "subtotal": subtotal,
             "total": subtotal,
-            "status": "placed",
+            "status": OrderStatus.PLACED.value,
         }
     )
     cart["items"] = []
@@ -176,6 +189,47 @@ def get_order_for_customer(customer_id: int, order_id: int) -> Order:
     if order is None or order["customer_id"] != customer_id:
         raise WorkflowError("Order not found", 404)
     return Order.model_validate(order)
+
+
+def _transition_order(order: dict[str, Any], new_status: OrderStatus) -> Order:
+    try:
+        current_status = OrderStatus(order["status"])
+    except (KeyError, ValueError) as error:
+        raise WorkflowError("Order has an invalid stored status", 409) from error
+    if new_status not in _ORDER_TRANSITIONS[current_status]:
+        raise WorkflowError(
+            f"Cannot change order status from {current_status.value} to {new_status.value}",
+            409,
+        )
+    updated_order = cart_repository.update_order_status(order["id"], new_status.value)
+    if updated_order is None:
+        raise WorkflowError("Order not found", 404)
+    return Order.model_validate(updated_order)
+
+
+def update_order_status(order_id: int, new_status: OrderStatus) -> Order:
+    order = cart_repository.get_order(order_id)
+    if order is None:
+        raise WorkflowError("Order not found", 404)
+    return _transition_order(order, new_status)
+
+
+def get_order(order_id: int) -> Order:
+    order = cart_repository.get_order(order_id)
+    if order is None:
+        raise WorkflowError("Order not found", 404)
+    return Order.model_validate(order)
+
+
+def list_orders() -> list[Order]:
+    return [Order.model_validate(order) for order in cart_repository.get_orders()]
+
+
+def cancel_customer_order(customer_id: int, order_id: int) -> Order:
+    order = cart_repository.get_order(order_id)
+    if order is None or order["customer_id"] != customer_id:
+        raise WorkflowError("Order not found", 404)
+    return _transition_order(order, OrderStatus.CANCELLED)
 
 
 def list_customer_orders(customer_id: int) -> list[Order]:
