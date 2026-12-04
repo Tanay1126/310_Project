@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.restaurant_schemas import (
+from app.schemas.restaurant_schemas import (
     Restaurant,
     RestaurantCreate,
     RestaurantUpdate,

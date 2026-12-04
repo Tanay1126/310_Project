@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth import get_current_customer
-from app.cart_schemas import(
+from app.schemas.cart_schemas import(
     Cart,
     CartItemRequest,
     CartItemUpdate,
     Order,
 )
-from app.customer_schemas import(
+from app.schemas.customer_schemas import(
     Customer
 )
 from app.services import cart_service

@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.menu_schemas import(
+from app.schemas.menu_schemas import(
     Menu,
     MenuItem,
     MenuItemCreate,

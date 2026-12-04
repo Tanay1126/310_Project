@@ -6,7 +6,7 @@ from app.repositories.menu_repository import(
     update_item as save_item_update,
 )
 
-from app.menu_schemas import(
+from app.schemas.menu_schemas import(
     Menu,
     MenuCategory,
     MenuItem,
