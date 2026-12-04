@@ -60,3 +60,12 @@ Tanay
 
 Created sample functional code for Order status/lifecycles/management. Setup an API for orders
 AI GENERATED 
+
+Created sample functional code for Reports 
+AI GENERATED
+
+Help with deciding which report documentation is favorable for display to manager. 
+AI ASSISTED 
+
+Understood an error after schema restructuring was affecting relative paths in code
+AI ASSISTED 
