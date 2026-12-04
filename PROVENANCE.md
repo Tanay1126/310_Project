@@ -52,3 +52,11 @@ AI GENERATED
 
 Understood failing tests due to missing criteria in cart.py workflow
 AI ASSISTED
+
+
+Milestone 3:
+
+Tanay
+
+Created sample functional code for Order status/lifecycles/management. Setup an API for orders
+AI GENERATED 
