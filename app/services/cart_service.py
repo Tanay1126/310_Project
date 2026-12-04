@@ -2,14 +2,14 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
 from app.repositories import cart_repository
-from app.cart_schemas import(
+from app.schemas.cart_schemas import(
     Cart,
     CartLine,
     Order,
     OrderStatus,
 )
 from app.services.menu_service import get_menu_item_context
-from app.customer_schemas import(
+from app.schemas.customer_schemas import(
     Customer
 )
 

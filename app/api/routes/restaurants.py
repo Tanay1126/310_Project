@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.auth import get_current_manager
-from app.restaurant_schemas import (
+from app.schemas.restaurant_schemas import (
     Restaurant,
     RestaurantCreate,
     RestaurantUpdate,

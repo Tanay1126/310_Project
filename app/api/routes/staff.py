@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth import authenticate_admin, get_current_admin
-from app.customer_schemas import CustomerLogin
 from app.services import staff_service
+from app.schemas.customer_schemas import CustomerLogin
 from app.staff_schemas import Staff, StaffAuthToken, StaffCreate
 
 

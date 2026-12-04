@@ -2,7 +2,7 @@ from typing import Any
 
 from app.auth import create_access_token, hash_password, verify_password
 from app.repositories import customer_repository
-from app.customer_schemas import (
+from app.schemas.customer_schemas import (
     Customer,
     CustomerCreate,
     CustomerUpdate,
