@@ -1,5 +1,6 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from app.auth import get_current_manager
 from app.schemas.restaurant_schemas import (
     Restaurant,
     RestaurantCreate,
@@ -49,7 +50,10 @@ def read_restaurants(
     summary="Create a restaurant",
     description="Validates and persists a restaurant, then returns its assigned ID.",
 )
-def add_restaurant(restaurant: RestaurantCreate) -> Restaurant:
+def add_restaurant(
+    restaurant: RestaurantCreate,
+    _: str = Depends(get_current_manager),
+) -> Restaurant:
     return create_restaurant(restaurant)
 
 
@@ -79,7 +83,11 @@ def read_restaurant(id: int) -> Restaurant:
     summary="Update restaurant details",
     responses={404: {"description": "Restaurant not found"}},
 )
-def edit_restaurant(id: int, changes: RestaurantUpdate) -> Restaurant:
+def edit_restaurant(
+    id: int,
+    changes: RestaurantUpdate,
+    _: str = Depends(get_current_manager),
+) -> Restaurant:
     restaurant = update_restaurant(id, changes)
     if restaurant is None:
         raise HTTPException(status_code=404, detail="Restaurant not found")

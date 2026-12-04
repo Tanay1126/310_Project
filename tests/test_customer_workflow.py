@@ -24,13 +24,36 @@ def place_order(headers: dict[str, str]) -> dict:
 
 
 def sign_in_manager(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
-    monkeypatch.setenv("ORDER_MANAGER_EMAIL", "manager@example.com")
-    monkeypatch.setenv("ORDER_MANAGER_PASSWORD", "ManagerPassword123")
+    admin_headers = sign_in_admin(monkeypatch)
+    created = client.post(
+        "/admin/staff",
+        headers=admin_headers,
+        json={
+            "name": "Alex Manager",
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert created.status_code == 201
     response = client.post(
         "/manager/login",
         json={
             "email": "manager@example.com",
             "password": "ManagerPassword123",
+        },
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def sign_in_admin(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    monkeypatch.setenv("ORDER_ADMIN_EMAIL", "admin@example.com")
+    monkeypatch.setenv("ORDER_ADMIN_PASSWORD", "AdminPassword123")
+    response = client.post(
+        "/admin/login",
+        json={
+            "email": "admin@example.com",
+            "password": "AdminPassword123",
         },
     )
     assert response.status_code == 200
@@ -51,6 +74,7 @@ def isolated_workflow_data(
         (repositories.customer_repository, "customer_file", "customers.json"),
         (repositories.cart_repository, "cart_file", "carts.json"),
         (repositories.cart_repository, "order_file", "orders.json"),
+        (repositories.staff_repository, "staff_file", "staff.json"),
     ):
         isolated_file = tmp_path / filename
         isolated_file.write_bytes((source_data / filename).read_bytes())
@@ -209,6 +233,7 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
 
 def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
     isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # An unavailable item should block checkout without clearing the cart.
     register_customer()
@@ -219,8 +244,10 @@ def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
         json={"item_id": 1111, "quantity": 1},
     )
 
+    manager_headers = sign_in_manager(monkeypatch)
     update_response = client.patch(
         "/restaurants/1/menu-items/1111",
+        headers=manager_headers,
         json={"available": False},
     )
     assert update_response.status_code == 200
@@ -391,21 +418,158 @@ def test_order_status_updates_reject_unauthorized_and_invalid_transitions(
     ).json()["status"] == "placed"
 
 
-def test_manager_login_requires_configured_credentials(
+def test_admin_login_requires_configured_credentials(
     isolated_workflow_data: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("ORDER_MANAGER_EMAIL", raising=False)
-    monkeypatch.delenv("ORDER_MANAGER_PASSWORD", raising=False)
+    monkeypatch.delenv("ORDER_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("ORDER_ADMIN_PASSWORD", raising=False)
 
     response = client.post(
+        "/admin/login",
+        json={
+            "email": "admin@example.com",
+            "password": "AdminPassword123",
+        },
+    )
+    assert response.status_code == 503
+
+
+def test_admin_provisions_and_revokes_manager_accounts(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin_headers = sign_in_admin(monkeypatch)
+    created = client.post(
+        "/admin/staff",
+        headers=admin_headers,
+        json={
+            "name": "Alex Manager",
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+
+    assert created.status_code == 201
+    manager = created.json()
+    assert manager == {
+        "id": 1,
+        "name": "Alex Manager",
+        "email": "manager@example.com",
+        "role": "restaurant_manager",
+        "active": True,
+    }
+
+    duplicate = client.post(
+        "/admin/staff",
+        headers=admin_headers,
+        json={
+            "name": "Duplicate Manager",
+            "email": "MANAGER@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert duplicate.status_code == 409
+
+    manager_login = client.post(
+        "/manager/login",
+        json={
+            "email": "MANAGER@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert manager_login.status_code == 200
+    manager_headers = {
+        "Authorization": f"Bearer {manager_login.json()['access_token']}"
+    }
+
+    assert client.get("/admin/staff").status_code == 401
+    assert client.get("/admin/staff", headers=manager_headers).status_code == 403
+    assert client.get("/admin/staff", headers=admin_headers).json() == [manager]
+    manager_attempt = client.post(
+        "/admin/staff",
+        headers=manager_headers,
+        json={
+            "name": "Unauthorized Manager",
+            "email": "unauthorized@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert manager_attempt.status_code == 403
+
+    revoked = client.delete(
+        f"/admin/staff/{manager['id']}",
+        headers=admin_headers,
+    )
+    assert revoked.status_code == 204
+    assert client.get("/orders", headers=manager_headers).status_code == 403
+    assert client.post(
+        "/manager/login",
+        json={
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    ).status_code == 401
+
+    persisted_staff = json.loads(
+        repositories.staff_repository.staff_file.read_text()
+    )
+    assert persisted_staff[0]["active"] is False
+    assert persisted_staff[0]["password_hash"] != "ManagerPassword123"
+    assert "password" not in persisted_staff[0]
+
+
+def test_staff_roles_protect_restaurant_writes_and_admin_can_use_manager_features(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    admin_headers = sign_in_admin(monkeypatch)
+
+    unauthenticated = client.patch(
+        "/restaurants/1",
+        json={"description": "Unauthorized edit"},
+    )
+    assert unauthenticated.status_code == 401
+    customer_write = client.patch(
+        "/restaurants/1",
+        headers=customer_headers,
+        json={"description": "Unauthorized edit"},
+    )
+    assert customer_write.status_code == 403
+
+    created_manager = client.post(
+        "/admin/staff",
+        headers=admin_headers,
+        json={
+            "name": "Alex Manager",
+            "email": "manager@example.com",
+            "password": "ManagerPassword123",
+        },
+    )
+    assert created_manager.status_code == 201
+    manager_login = client.post(
         "/manager/login",
         json={
             "email": "manager@example.com",
             "password": "ManagerPassword123",
         },
     )
-    assert response.status_code == 503
+    manager_headers = {
+        "Authorization": f"Bearer {manager_login.json()['access_token']}"
+    }
+
+    manager_update = client.patch(
+        "/restaurants/1",
+        headers=manager_headers,
+        json={"description": "Manager update"},
+    )
+    assert manager_update.status_code == 200
+    assert client.get("/orders", headers=admin_headers).status_code == 200
+    assert client.get(
+        "/reports/summary", headers=admin_headers
+    ).status_code == 200
 
 
 def test_customer_can_cancel_only_their_eligible_orders(

@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.schemas.menu_schemas import(
+from app.auth import get_current_manager
+from app.schemas.menu_schemas import (
     Menu,
     MenuItem,
     MenuItemCreate,
@@ -80,7 +81,11 @@ def read_restaurant_menu_items(restaurant_id: int) -> list[MenuItem]:
     description="Adds an item to a category belonging to this restaurant.",
     responses={404: {"description": "Restaurant or menu category not found"}},
 )
-def add_menu_item(restaurant_id: int, item: MenuItemCreate) -> MenuItem:
+def add_menu_item(
+    restaurant_id: int,
+    item: MenuItemCreate,
+    _: str = Depends(get_current_manager),
+) -> MenuItem:
     if get_restaurant(restaurant_id) is None:
         raise HTTPException(status_code=404, detail="Restaurant not found")
     created_item = create_menu_item(restaurant_id, item)
@@ -117,7 +122,10 @@ def read_menu_item(restaurant_id: int, item_id: int) -> MenuItem:
     responses={404: {"description": "Menu item or menu category not found"}},
 )
 def edit_menu_item(
-    restaurant_id: int, item_id: int, changes: MenuItemUpdate
+    restaurant_id: int,
+    item_id: int,
+    changes: MenuItemUpdate,
+    _: str = Depends(get_current_manager),
 ) -> MenuItem:
     item = update_menu_item(restaurant_id, item_id, changes)
     if item is None:

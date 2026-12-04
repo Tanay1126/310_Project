@@ -2,8 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import authenticate_manager, get_current_manager
 from app.schemas.cart_schemas import Order, OrderStatusUpdate
-from app.schemas.customer_schemas import CustomerLogin, ManagerAuthToken
+from app.schemas.customer_schemas import CustomerLogin
 from app.services import cart_service
+from app.staff_schemas import StaffAuthToken
 
 
 router = APIRouter(tags=["orders"])
@@ -11,16 +12,16 @@ router = APIRouter(tags=["orders"])
 
 @router.post(
     "/manager/login",
-    response_model=ManagerAuthToken,
-    summary="Sign in as the configured restaurant manager",
+    response_model=StaffAuthToken,
+    summary="Sign in with a restaurant manager account",
     responses={
         401: {"description": "Invalid manager credentials"},
         503: {"description": "Manager credentials are not configured"},
     },
 )
-def login_manager(credentials: CustomerLogin) -> ManagerAuthToken:
+def login_manager(credentials: CustomerLogin) -> StaffAuthToken:
     token = authenticate_manager(credentials.email, credentials.password)
-    return ManagerAuthToken(access_token=token)
+    return StaffAuthToken(access_token=token, role="restaurant_manager")
 
 
 @router.get(
