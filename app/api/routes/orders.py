@@ -4,7 +4,7 @@ from app.auth import authenticate_manager, get_current_manager
 from app.schemas.cart_schemas import Order, OrderStatusUpdate
 from app.schemas.customer_schemas import CustomerLogin
 from app.services import cart_service
-from app.staff_schemas import StaffAuthToken
+from app.schemas.staff_schemas import StaffAuthToken
 
 
 router = APIRouter(tags=["orders"])

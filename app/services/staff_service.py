@@ -2,7 +2,7 @@ from typing import Any
 
 from app.auth import hash_password
 from app.repositories import staff_repository
-from app.staff_schemas import Staff, StaffCreate
+from app.schemas.staff_schemas import Staff, StaffCreate
 
 
 class StaffError(Exception):

@@ -1,14 +1,10 @@
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
-try:
-    from app.schemas.cart_schemas import OrderStatus
-except ModuleNotFoundError as error:
-    if error.name != "app.schemas":
-        raise
-    from app.cart_schemas import OrderStatus
+
+from app.schemas.cart_schemas import OrderStatus
 from app.repositories import cart_repository, restaurant_repository
-from app.report_schemas import (
+from app.schemas.report_schemas import (
     MenuItemPopularity,
     ReportSummary,
     RestaurantRevenue,
