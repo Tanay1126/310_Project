@@ -84,6 +84,7 @@ HTTP bearer security scheme. Swagger UI is available at [`/docs`](http://127.0.0
 | `GET` | `/orders` | Manager bearer | List orders for management |
 | `GET` | `/orders/{order_id}` | Manager bearer | Get an order for management |
 | `PATCH` | `/orders/{order_id}/status` | Manager bearer | Advance an order through a valid lifecycle state |
+| `GET` | `/reports/summary` | Manager bearer | Get restaurant revenue, popular items, and order counts by status |
 
 ### Authentication
 
@@ -117,6 +118,17 @@ $env:ORDER_MANAGER_PASSWORD = "replace-with-a-private-password"
 Sign in at `/manager/login` with those credentials, then send the returned bearer
 token to `PATCH /orders/{order_id}/status` with a JSON body such as
 `{"status":"confirmed"}`. Never commit real manager credentials.
+
+### Basic reports
+
+Use the manager bearer token to request `GET /reports/summary`. The response
+contains revenue by restaurant, menu-item quantities ranked from highest to
+lowest, and order counts for each lifecycle status (including zero counts).
+Revenue includes delivered orders only; cancelled and in-progress orders do not
+contribute. Item popularity includes all non-cancelled orders. Tied item counts
+are ordered by ascending menu-item ID, and restaurant revenue rows are ordered
+by restaurant ID. With no orders, the report returns empty revenue/item lists
+and zero counts for every status.
 
 ### Response and error conventions
 
