@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.auth import authenticate_manager, get_current_manager
-from app.cart_schemas import Order, OrderStatusUpdate
-from app.customer_schemas import CustomerLogin, ManagerAuthToken
+from app.schemas.cart_schemas import Order, OrderStatusUpdate
+from app.schemas.customer_schemas import CustomerLogin, ManagerAuthToken
 from app.services import cart_service
 
 
