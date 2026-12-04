@@ -3,7 +3,7 @@ from app.repositories.restaurant_repository import (
     read_restaurants,
     update_restaurant as save_restaurant_update,
 )
-from app.restaurant_schemas import (
+from app.schemas.restaurant_schemas import (
     Restaurant,
     RestaurantCreate,
     RestaurantUpdate,

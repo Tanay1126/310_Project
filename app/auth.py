@@ -11,7 +11,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.repositories import customer_repository
-from app.customer_schemas import Customer
+from app.schemas.customer_schemas import Customer
 
 
 _TOKEN_SECRET = secrets.token_bytes(32)

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.auth import get_current_customer
-from app.customer_schemas import (
+from app.schemas.customer_schemas import (
     AuthToken,
     Customer,
     CustomerCreate,
