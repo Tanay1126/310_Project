@@ -8,6 +8,7 @@ from app.api.routes.restaurants import router as restaurants_router
 from app.api.routes.menus import router as menu_router
 from app.api.routes.cart import router as cart_router
 from app.api.routes.orders import router as orders_router
+from app.api.routes.reports import router as reports_router
 
 app = FastAPI(
     title="Restaurant Ordering API",
@@ -32,6 +33,7 @@ app.include_router(menu_router)
 app.include_router(customers_router)
 app.include_router(cart_router)
 app.include_router(orders_router)
+app.include_router(reports_router)
 
 
 

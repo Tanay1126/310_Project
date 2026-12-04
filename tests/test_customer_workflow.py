@@ -462,3 +462,90 @@ def test_customer_can_cancel_only_their_eligible_orders(
         headers=owner_headers,
     )
     assert ineligible_cancel.status_code == 409
+
+
+def test_manager_report_uses_delivered_revenue_and_non_cancelled_item_counts(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    manager_headers = sign_in_manager(monkeypatch)
+
+    delivered_order = place_order(customer_headers)
+    for next_status in (
+        "confirmed",
+        "preparing",
+        "ready",
+        "out_for_delivery",
+        "delivered",
+    ):
+        response = client.patch(
+            f"/orders/{delivered_order['id']}/status",
+            headers=manager_headers,
+            json={"status": next_status},
+        )
+        assert response.status_code == 200
+
+    pending_order = place_order(customer_headers)
+    cancelled_order = place_order(customer_headers)
+    cancelled = client.post(
+        f"/customers/me/orders/{cancelled_order['id']}/cancel",
+        headers=customer_headers,
+    )
+    assert cancelled.status_code == 200
+
+    response = client.get("/reports/summary", headers=manager_headers)
+
+    assert response.status_code == 200
+    report = response.json()
+    assert report["revenue_by_restaurant"] == [
+        {
+            "restaurant_id": delivered_order["restaurant_id"],
+            "restaurant_name": "Sushi Place",
+            "revenue": delivered_order["total"],
+        }
+    ]
+    assert report["most_ordered_items"] == [
+        {"item_id": 1111, "name": "Mochi", "quantity_ordered": 2}
+    ]
+    assert report["order_counts_by_status"] == {
+        "placed": 1,
+        "confirmed": 0,
+        "preparing": 0,
+        "ready": 0,
+        "out_for_delivery": 0,
+        "delivered": 1,
+        "cancelled": 1,
+    }
+    assert pending_order["status"] == "placed"
+
+
+def test_manager_report_requires_auth_and_returns_zeroes_without_orders(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert client.get("/reports/summary").status_code == 401
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    assert client.get(
+        "/reports/summary", headers=customer_headers
+    ).status_code == 403
+
+    manager_headers = sign_in_manager(monkeypatch)
+    response = client.get("/reports/summary", headers=manager_headers)
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "revenue_by_restaurant": [],
+        "most_ordered_items": [],
+        "order_counts_by_status": {
+            "placed": 0,
+            "confirmed": 0,
+            "preparing": 0,
+            "ready": 0,
+            "out_for_delivery": 0,
+            "delivered": 0,
+            "cancelled": 0,
+        },
+    }
