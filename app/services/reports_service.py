@@ -1,7 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
-from app.cart_schemas import OrderStatus
+from app.schemas.cart_schemas import OrderStatus
 from app.repositories import cart_repository, restaurant_repository
 from app.report_schemas import (
     MenuItemPopularity,
