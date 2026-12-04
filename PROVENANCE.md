@@ -69,3 +69,9 @@ AI ASSISTED
 
 Understood an error after schema restructuring was affecting relative paths in code
 AI ASSISTED 
+
+Added a lot of functionality for staff roles, authorization, endpoints to match the criteria
+AI GENERATED
+
+Added tests for staffing and authorization
+AI GENERATED

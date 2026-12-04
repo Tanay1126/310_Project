@@ -36,7 +36,9 @@ def test_create_restaurant_persists_and_assigns_id(tmp_path):
     ]
 
 
-def test_create_restaurant_endpoint_returns_created_restaurant(monkeypatch):
+def test_create_restaurant_endpoint_returns_created_restaurant(
+    monkeypatch, staff_headers: dict[str, dict[str, str]]
+):
     monkeypatch.setattr(
         restaurant_routes,
         "create_restaurant",
@@ -48,6 +50,7 @@ def test_create_restaurant_endpoint_returns_created_restaurant(monkeypatch):
 
     response = client.post(
         "/restaurants/",
+        headers=staff_headers["manager"],
         json={
             "name": "New Restaurant",
             "cuisine": "Thai",
@@ -66,16 +69,25 @@ def test_create_restaurant_endpoint_returns_created_restaurant(monkeypatch):
     }
 
 
-def test_create_restaurant_endpoint_validates_rating():
+def test_create_restaurant_endpoint_validates_rating(
+    staff_headers: dict[str, dict[str, str]]
+):
     response = client.post(
         "/restaurants/",
+        headers=staff_headers["manager"],
         json={"name": "New Restaurant", "rating": 6},
     )
 
     assert response.status_code == 422
 
 
-def test_create_restaurant_endpoint_rejects_blank_name():
-    response = client.post("/restaurants/", json={"name": "   "})
+def test_create_restaurant_endpoint_rejects_blank_name(
+    staff_headers: dict[str, dict[str, str]]
+):
+    response = client.post(
+        "/restaurants/",
+        headers=staff_headers["manager"],
+        json={"name": "   "},
+    )
 
     assert response.status_code == 422

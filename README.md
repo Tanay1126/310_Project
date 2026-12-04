@@ -80,7 +80,11 @@ HTTP bearer security scheme. Swagger UI is available at [`/docs`](http://127.0.0
 | `GET` | `/customers/me/orders` | Bearer | List orders owned by the customer |
 | `GET` | `/customers/me/orders/{order_id}` | Bearer | Get one owned order |
 | `POST` | `/customers/me/orders/{order_id}/cancel` | Bearer | Cancel an owned order while placed or confirmed |
-| `POST` | `/manager/login` | None | Sign in as the configured restaurant manager |
+| `POST` | `/admin/login` | None | Sign in as the configured administrator |
+| `GET` | `/admin/staff` | Admin bearer | List restaurant manager accounts |
+| `POST` | `/admin/staff` | Admin bearer | Create a restaurant manager account |
+| `DELETE` | `/admin/staff/{staff_id}` | Admin bearer | Deactivate a restaurant manager account |
+| `POST` | `/manager/login` | None | Sign in as a provisioned restaurant manager |
 | `GET` | `/orders` | Manager bearer | List orders for management |
 | `GET` | `/orders/{order_id}` | Manager bearer | Get an order for management |
 | `PATCH` | `/orders/{order_id}/status` | Manager bearer | Advance an order through a valid lifecycle state |
@@ -107,17 +111,29 @@ Orders progress through `placed` → `confirmed` → `preparing` → `ready` →
 `out_for_delivery` → `delivered`. Customers may cancel their own order while it is
 `placed` or `confirmed`; terminal orders and invalid transitions are rejected.
 
-Configure the manager credentials in the environment before starting the application.
-There is no default manager account:
+### Staff roles and authorization
+
+Configure the bootstrap administrator credentials in the environment before
+starting the application. There are no default staff credentials:
 
 ```powershell
-$env:ORDER_MANAGER_EMAIL = "manager@example.com"
-$env:ORDER_MANAGER_PASSWORD = "replace-with-a-private-password"
+$env:ORDER_ADMIN_EMAIL = "admin@example.com"
+$env:ORDER_ADMIN_PASSWORD = "replace-with-a-private-password"
 ```
 
-Sign in at `/manager/login` with those credentials, then send the returned bearer
-token to `PATCH /orders/{order_id}/status` with a JSON body such as
-`{"status":"confirmed"}`. Never commit real manager credentials.
+Sign in at `/admin/login` to get an administrator bearer token. Administrators
+can create, list, and deactivate restaurant manager accounts through `/admin/staff`.
+Managers sign in at `/manager/login` with their provisioned email and password.
+Managers can create/update restaurant and menu records, manage order statuses,
+and view reports. Administrators can perform those same staff operations and
+manage manager accounts. Customers cannot access staff-only operations, and
+there is no public staff registration. Deactivating a manager immediately
+invalidates their existing access tokens.
+
+Use the returned manager or administrator bearer token for staff operations,
+including `PATCH /orders/{order_id}/status` with a JSON body such as
+`{"status":"confirmed"}`. Staff passwords are stored as salted PBKDF2 hashes.
+Never commit real administrator credentials.
 
 ### Basic reports
 
@@ -140,7 +156,7 @@ and zero counts for every status.
 Representative data:
 Restaurant records are stored in [`data/restaurants.json`](data/restaurants.json). Each record has an ID, name, cuisine, description, and rating.
 Restaurant and menu-item create/update operations are persisted to the corresponding JSON files in `data/`.
-Customer accounts, active carts, and order snapshots are stored in `data/customers.json`, `data/carts.json`, and `data/orders.json`. Customer workflow endpoints other than registration and sign-in require `Authorization: Bearer <access_token>`. Passwords are stored as salted PBKDF2 hashes; bearer tokens expire after 12 hours and are invalidated when the application restarts.
+Customer accounts, manager accounts, active carts, and order snapshots are stored in `data/customers.json`, `data/staff.json`, `data/carts.json`, and `data/orders.json`. Customer workflow endpoints other than registration and sign-in require `Authorization: Bearer <access_token>`. Passwords are stored as salted PBKDF2 hashes; bearer tokens expire after 12 hours and are invalidated when the application restarts.
 
 Tests:
 From the repository root, the command to run tests is:

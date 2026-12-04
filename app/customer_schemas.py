@@ -1,5 +1,3 @@
-from typing import Literal
-
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -81,9 +79,3 @@ class AuthToken(BaseModel):
     access_token: str
     token_type: str = "bearer"
     customer: Customer
-
-
-class ManagerAuthToken(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    role: Literal["restaurant_manager"] = "restaurant_manager"

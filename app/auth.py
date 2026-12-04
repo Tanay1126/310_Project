@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.repositories import customer_repository
+from app.repositories import customer_repository, staff_repository
 from app.customer_schemas import Customer
 
 
@@ -18,6 +18,7 @@ _TOKEN_SECRET = secrets.token_bytes(32)
 _TOKEN_TTL_SECONDS = 12 * 60 * 60
 _PASSWORD_ITERATIONS = 310_000
 _MANAGER_ROLE = "restaurant_manager"
+_ADMIN_ROLE = "admin"
 _bearer_scheme = HTTPBearer(
     scheme_name="BearerAuth",
     bearerFormat="Opaque",
@@ -65,19 +66,35 @@ def create_access_token(subject: int | str, role: str) -> str:
     return f"{encoded_payload}.{encoded_signature}"
 
 
-def _manager_credentials() -> tuple[str, str]:
-    email = os.getenv("ORDER_MANAGER_EMAIL", "").strip().casefold()
-    password = os.getenv("ORDER_MANAGER_PASSWORD", "")
+def _admin_credentials() -> tuple[str, str]:
+    email = os.getenv("ORDER_ADMIN_EMAIL", "").strip().casefold()
+    password = os.getenv("ORDER_ADMIN_PASSWORD", "")
     if not email or not password:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Restaurant manager login is not configured",
+            detail="Administrator login is not configured",
         )
     return email, password
 
 
 def authenticate_manager(email: str, password: str) -> str:
-    configured_email, configured_password = _manager_credentials()
+    staff = staff_repository.get_staff_by_email(email)
+    if (
+        staff is None
+        or staff["role"] != _MANAGER_ROLE
+        or not staff["active"]
+        or not verify_password(password, staff)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return create_access_token(staff["email"], _MANAGER_ROLE)
+
+
+def authenticate_admin(email: str, password: str) -> str:
+    configured_email, configured_password = _admin_credentials()
     email_matches = hmac.compare_digest(email.strip().casefold(), configured_email)
     password_matches = hmac.compare_digest(password, configured_password)
     if not (email_matches and password_matches):
@@ -86,7 +103,7 @@ def authenticate_manager(email: str, password: str) -> str:
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return create_access_token(configured_email, _MANAGER_ROLE)
+    return create_access_token(configured_email, _ADMIN_ROLE)
 
 
 def _decode_access_token(token: str) -> dict[str, Any]:
@@ -156,15 +173,53 @@ def get_current_manager(
             headers={"WWW-Authenticate": "Bearer"},
         )
     claims = _decode_access_token(credentials.credentials)
-    if claims.get("role") != _MANAGER_ROLE:
+    role = claims.get("role")
+    if role == _ADMIN_ROLE:
+        configured_email, _ = _admin_credentials()
+        if claims.get("sub") != configured_email:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Restaurant manager role required",
+            )
+        return configured_email
+    if role != _MANAGER_ROLE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Restaurant manager role required",
         )
-    configured_email, _ = _manager_credentials()
-    if claims.get("sub") != configured_email:
+    staff = staff_repository.get_staff_by_email(str(claims.get("sub", "")))
+    if (
+        staff is None
+        or not staff["active"]
+        or staff["role"] != _MANAGER_ROLE
+        or claims.get("sub") != staff["email"]
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Restaurant manager role required",
+        )
+    return staff["email"]
+
+
+def get_current_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    claims = _decode_access_token(credentials.credentials)
+    if claims.get("role") != _ADMIN_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required",
+        )
+    configured_email, _ = _admin_credentials()
+    if claims.get("sub") != configured_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator role required",
         )
     return configured_email
