@@ -1,6 +1,7 @@
 from enum import StrEnum
+from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 
 class OrderStatus(StrEnum):
@@ -45,11 +46,13 @@ class Order(BaseModel):
     customer_id: int
     restaurant_id: int
     customer_name: str
+    restaurant_name: str = ""
     delivery_address: str
     items: list[CartLine]
     subtotal: float
     total: float
     status: OrderStatus = OrderStatus.PLACED
+    created_at: datetime | None = None
 
 
 class OrderStatusUpdate(BaseModel):
