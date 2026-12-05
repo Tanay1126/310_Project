@@ -12,10 +12,9 @@ router = APIRouter(prefix="/drivers", tags=["drivers"])
 @router.post(
     "/login",
     response_model=DriverAuthToken,
-    summary="Sign in with the configured driver account",
+    summary="Sign in to a driver account",
     responses={
         401: {"description": "Invalid driver credentials"},
-        503: {"description": "Driver credentials are not configured"},
     },
 )
 def login_driver(credentials: CustomerLogin) -> DriverAuthToken:
