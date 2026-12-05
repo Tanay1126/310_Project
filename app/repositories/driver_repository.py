@@ -4,7 +4,7 @@ from typing import Any
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
-driver_file = DATA_DIR / "driver.json"
+driver_file = DATA_DIR / "drivers.json"
 
 
 def _read_drivers() -> list[dict[str, Any]]:

@@ -48,6 +48,27 @@ def deactivate_driver(driver_id: int) -> None:
     driver_repository.deactivate_driver(driver_id)
 
 
+def select_driver_for_order() -> int:
+    active_drivers = [
+        driver
+        for driver in driver_repository.list_drivers()
+        if driver.get("role") == "driver" and driver.get("active", False)
+    ]
+    if not active_drivers:
+        raise WorkflowError("No active drivers are available for this order", 409)
+
+    delivery_counts = {driver["id"]: 0 for driver in active_drivers}
+    for delivery in delivery_repository.list_deliveries():
+        driver_id = delivery.get("driver_id")
+        if driver_id in delivery_counts:
+            delivery_counts[driver_id] += 1
+
+    return min(
+        active_drivers,
+        key=lambda driver: (delivery_counts[driver["id"]], driver["id"]),
+    )["id"]
+
+
 def create_delivery(delivery: DeliveryCreate) -> Delivery:
     order = cart_repository.get_order(delivery.order_id)
     if order is None:
@@ -96,12 +117,18 @@ def assign_driver(delivery_id: int, driver_id: int) -> Delivery:
     return Delivery.model_validate(delivery_repository.update_delivery(delivery_id, updates))
 
 
-def update_delivery_status(delivery_id: int, update: DeliveryStatusUpdate) -> Delivery:
+def update_delivery_status(
+    delivery_id: int,
+    update: DeliveryStatusUpdate,
+    driver_id: int,
+) -> Delivery:
     delivery = delivery_repository.get_delivery(delivery_id)
     if delivery is None:
         raise WorkflowError("Delivery not found", 404)
     elif delivery["status"] in ["delivered", "cancelled"]:
         raise WorkflowError("Cannot update the status of a completed or cancelled delivery", 409)
+    elif delivery["driver_id"] is not None and delivery["driver_id"] != driver_id:
+        raise WorkflowError("Delivery is not assigned to this driver", 403)
     elif update.status in ["assigned", "picked_up", "in_transit", "delivered"] and delivery["driver_id"] is None:
         raise WorkflowError("Cannot assign a delivery without a driver", 409)
 

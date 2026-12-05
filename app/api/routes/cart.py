@@ -109,7 +109,8 @@ def delete_cart(customer: Customer = Depends(get_current_customer)) -> Cart:
     summary="Validate the cart and create an order",
     description=(
         "Revalidates the customer, current menu availability, and current prices. "
-        "The cart is cleared only after the order is persisted."
+        "Automatically assigns an active driver and creates a delivery. "
+        "The cart is cleared only after the order and delivery are persisted."
     ),
     responses={
         401: {"description": "Authentication required"},

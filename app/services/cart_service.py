@@ -3,6 +3,8 @@ from typing import Any
 from datetime import datetime, timezone
 
 from app.repositories import cart_repository
+from app.schemas.delivery_schemas import DeliveryCreate
+from app.services import delivery_service
 from app.schemas.cart_schemas import(
     Cart,
     CartLine,
@@ -169,6 +171,11 @@ def checkout(customer: Customer) -> Order:
             )
         )
     subtotal = _money(sum(line.line_total for line in lines))
+    try:
+        driver_id = delivery_service.select_driver_for_order()
+    except delivery_service.WorkflowError as error:
+        raise WorkflowError(str(error), error.status_code) from error
+
     # Persist a snapshot of names, prices and timestamp before clearing the customer's cart.
     order_record = cart_repository.create_order(
         {
@@ -184,6 +191,13 @@ def checkout(customer: Customer) -> Order:
             "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
     )
+    try:
+        delivery_service.create_delivery(
+            DeliveryCreate(order_id=order_record["id"], driver_id=driver_id)
+        )
+    except delivery_service.WorkflowError as error:
+        raise WorkflowError(str(error), error.status_code) from error
+
     cart["items"] = []
     cart["restaurant_id"] = None
     cart_repository.save_cart(cart)
