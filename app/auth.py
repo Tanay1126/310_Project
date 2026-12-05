@@ -269,3 +269,36 @@ def get_current_driver(
             detail="Driver role required",
         )
     return driver["email"]
+
+
+def get_current_admin_or_driver(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    claims = _decode_access_token(credentials.credentials)
+    role = claims.get("role")
+    subject = str(claims.get("sub", ""))
+
+    if role == _ADMIN_ROLE:
+        configured_email, _ = _admin_credentials()
+        if subject == configured_email:
+            return configured_email
+    elif role == _DRIVER_ROLE:
+        driver = driver_repository.get_driver_by_email(subject)
+        if (
+            driver is not None
+            and driver["active"]
+            and driver["role"] == _DRIVER_ROLE
+            and subject == driver["email"]
+        ):
+            return driver["email"]
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Administrator or driver role required",
+    )

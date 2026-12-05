@@ -128,6 +128,35 @@ def test_create_and_list_drivers(
     assert len(listed.json()) == 2
 
 
+def test_admin_can_create_driver(
+    client: TestClient,
+    staff_headers: dict[str, dict[str, str]],
+) -> None:
+    created = client.post(
+        "/drivers",
+        json={
+            "name": "New Driver",
+            "email": "new@example.com",
+            "password": "StrongPassword123!",
+        },
+        headers=staff_headers["admin"],
+    )
+
+    assert created.status_code == 201
+    assert created.json()["email"] == "new@example.com"
+
+    manager_attempt = client.post(
+        "/drivers",
+        json={
+            "name": "Unauthorized Driver",
+            "email": "unauthorized@example.com",
+            "password": "StrongPassword123!",
+        },
+        headers=staff_headers["manager"],
+    )
+    assert manager_attempt.status_code == 403
+
+
 def test_create_driver_rejects_duplicate_email(
     client: TestClient, driver_headers: dict[str, str]
 ) -> None:
