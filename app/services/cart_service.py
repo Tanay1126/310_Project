@@ -2,8 +2,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 from datetime import datetime, timezone
 
-from app.repositories import cart_repository
-from app.schemas.delivery_schemas import DeliveryCreate
+from app.repositories import cart_repository, delivery_repository
+from app.schemas.delivery_schemas import CustomerDeliveryProgress, DeliveryCreate
 from app.services import delivery_service
 from app.schemas.cart_schemas import(
     Cart,
@@ -209,6 +209,25 @@ def get_order_for_customer(customer_id: int, order_id: int) -> Order:
     if order is None or order["customer_id"] != customer_id:
         raise WorkflowError("Order not found", 404)
     return Order.model_validate(order)
+
+
+def get_customer_delivery_progress(
+    customer_id: int, order_id: int
+) -> CustomerDeliveryProgress:
+    order = cart_repository.get_order(order_id)
+    if order is None or order["customer_id"] != customer_id:
+        raise WorkflowError("Order not found", 404)
+
+    delivery = delivery_repository.get_delivery_by_order_id(order_id)
+    if delivery is None:
+        raise WorkflowError("Delivery progress not found", 404)
+    return CustomerDeliveryProgress.model_validate(
+        {
+            "order_id": delivery["order_id"],
+            "status": delivery["status"],
+            "updated_at": delivery["updated_at"],
+        }
+    )
 
 
 def _transition_order(order: dict[str, Any], new_status: OrderStatus) -> Order:

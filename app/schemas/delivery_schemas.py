@@ -30,3 +30,9 @@ class Delivery(BaseModel):
     notes: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class CustomerDeliveryProgress(BaseModel):
+    order_id: int
+    status: DeliveryStatus
+    updated_at: datetime

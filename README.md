@@ -154,6 +154,7 @@ HTTP bearer security scheme. Swagger UI is available at [`/docs`](http://127.0.0
 | `POST` | `/customers/me/checkout` | Bearer | Revalidate and persist the cart as an order; returns `201` |
 | `GET` | `/customers/me/orders` | Bearer | List orders owned by the customer |
 | `GET` | `/customers/me/orders/{order_id}` | Bearer | Get one owned order |
+| `GET` | `/customers/me/orders/{order_id}/delivery` | Bearer | Get delivery status for an owned order |
 | `POST` | `/customers/me/orders/{order_id}/cancel` | Bearer | Cancel an owned order while placed or confirmed |
 | `POST` | `/admin/login` | None | Sign in as the configured administrator |
 | `GET` | `/admin/staff` | Admin bearer | List restaurant manager accounts |

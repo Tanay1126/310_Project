@@ -461,6 +461,41 @@ def test_orders_are_not_visible_to_other_customers_and_openapi_documents_workflo
     assert "Revalidates the customer" in schema["paths"]["/customers/me/checkout"]["post"]["description"]
 
 
+def test_customer_order_history_and_delivery_progress_are_scoped_to_owner(
+    isolated_workflow_data: None,
+) -> None:
+    register_customer()
+    owner_headers = {"Authorization": f"Bearer {sign_in()}"}
+    order = place_order(owner_headers)
+
+    history = client.get("/customers/me/orders", headers=owner_headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    assert history.json()[0]["id"] == order["id"]
+    assert history.json()[0]["items"][0]["name"] == order["items"][0]["name"]
+    assert history.json()[0]["total"] == order["total"]
+
+    progress = client.get(
+        f"/customers/me/orders/{order['id']}/delivery",
+        headers=owner_headers,
+    )
+    assert progress.status_code == 200
+    assert progress.json()["order_id"] == order["id"]
+    assert progress.json()["status"] == "assigned"
+    assert progress.json()["updated_at"]
+
+    assert client.get(
+        f"/customers/me/orders/{order['id']}/delivery"
+    ).status_code == 401
+
+    register_customer("other@example.com")
+    other_headers = {"Authorization": f"Bearer {sign_in('other@example.com')}"}
+    assert client.get(
+        f"/customers/me/orders/{order['id']}/delivery",
+        headers=other_headers,
+    ).status_code == 404
+
+
 def test_manager_can_progress_order_through_valid_lifecycle(
     isolated_workflow_data: None,
     monkeypatch: pytest.MonkeyPatch,
