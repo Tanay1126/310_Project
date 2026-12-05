@@ -37,6 +37,76 @@ python -m uvicorn app.main:app --reload
 
 The frontend and API are available at `http://127.0.0.1:8000`. Interactive Swagger documentation is at [`/docs`](http://127.0.0.1:8000/docs).
 
+## Docker release and demo
+
+The Docker release uses separate backend and frontend images. Docker Compose
+starts the FastAPI backend and an Nginx frontend, routes browser API requests to
+the backend, waits for the backend health check, and bind-mounts the repository's
+`data` folder so JSON data persists on the host.
+
+Install Docker Desktop, make sure its engine is running, and run these commands
+from the repository root in PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+docker compose config
+docker compose up --build -d
+docker compose ps
+```
+
+Open the frontend at `http://localhost:8080` (or the configured `FRONTEND_PORT`
+in `.env`). The backend is also published directly at `http://localhost:8000`;
+its API documentation is at `http://localhost:8000/docs`. The frontend proxies
+backend routes, so the docs and health check are also available at
+`http://localhost:8080/docs` and `http://localhost:8080/health/`.
+
+The included `.env.example` credentials are demo-only. They configure the
+restaurant manager login and the demo customer account; replace them for any
+non-demo deployment. Create the demo customer in the persistent volume with:
+
+```powershell
+docker compose run --rm backend python /app/docker/seed_demo_customer.py
+```
+
+Use the manager credentials from `.env` in the manager sign-in form and the
+demo customer credentials to sign in as a customer. Customers can also register
+through the frontend. This Docker release branch supports customer and
+restaurant-manager accounts; it does not include an administrator role.
+
+Stop the containers without deleting data:
+
+```powershell
+docker compose down
+```
+
+The host `data` folder keeps account, cart, and order data after containers stop
+or are recreated. Deleting files in that folder permanently removes that data.
+
+### Build and export the release images
+
+Compose builds both service images:
+
+```powershell
+docker compose build
+New-Item -ItemType Directory -Force release
+docker save -o release/cosc310-backend.tar cosc310-backend:local
+docker save -o release/cosc310-frontend.tar cosc310-frontend:local
+```
+
+Share the two `.tar` files, this repository's `compose.yaml` and `docker`
+configuration directory, and the
+`.env.example` with teammates. On another machine, they install Docker Desktop,
+copy `.env.example` to `.env`, load the images, and start the release:
+
+```powershell
+docker load -i release/cosc310-backend.tar
+docker load -i release/cosc310-frontend.tar
+docker compose up -d
+```
+
+Keep the `.env` file private; the included example values are for local
+demonstration only.
+
 ## API contract
 
 The generated OpenAPI 3 contract is available at [`/openapi.json`](http://127.0.0.1:8000/openapi.json).
