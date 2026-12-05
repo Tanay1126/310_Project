@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.repositories import customer_repository, staff_repository
+from app.repositories import customer_repository, staff_repository, driver_repository
 from app.schemas.customer_schemas import Customer
 
 
@@ -19,6 +19,7 @@ _TOKEN_TTL_SECONDS = 12 * 60 * 60
 _PASSWORD_ITERATIONS = 310_000
 _MANAGER_ROLE = "restaurant_manager"
 _ADMIN_ROLE = "admin"
+_DRIVER_ROLE = "driver"
 _bearer_scheme = HTTPBearer(
     scheme_name="BearerAuth",
     bearerFormat="Opaque",
@@ -104,6 +105,22 @@ def authenticate_admin(email: str, password: str) -> str:
             headers={"WWW-Authenticate": "Bearer"},
         )
     return create_access_token(configured_email, _ADMIN_ROLE)
+
+
+def authenticate_driver(email: str, password: str) -> str:
+    staff = driver_repository.get_driver_by_email(email)
+    if (
+        staff is None
+        or staff["role"] != _DRIVER_ROLE
+        or not staff["active"]
+        or not verify_password(password, staff)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return create_access_token(staff["email"], _DRIVER_ROLE)
 
 
 def _decode_access_token(token: str) -> dict[str, Any]:
@@ -223,3 +240,32 @@ def get_current_admin(
             detail="Administrator role required",
         )
     return configured_email
+
+
+def get_current_driver(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    claims = _decode_access_token(credentials.credentials)
+    if claims.get("role") != _DRIVER_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Driver role required",
+        )
+    driver = driver_repository.get_driver_by_email(str(claims.get("sub", "")))
+    if (
+        driver is None
+        or not driver["active"]
+        or driver["role"] != _DRIVER_ROLE
+        or claims.get("sub") != driver["email"]
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Driver role required",
+        )
+    return driver["email"]

@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from app.auth import get_current_manager
-from app.report_schemas import ReportSummary
+from app.schemas.report_schemas import ReportSummary
 from app.services.reports_service import get_report_summary
 
 
