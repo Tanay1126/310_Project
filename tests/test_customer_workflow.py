@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -220,15 +221,21 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     order = order_response.json()
     assert order["total"] == 12.5
     assert order["items"][0]["unit_price"] == 6.25
+    assert order["restaurant_id"] == 1
     assert order["customer_name"] == "Alex Customer"
+    assert order["restaurant_name"] == "Sushi Place"
     assert order["delivery_address"] == "10 Main Street"
+    assert datetime.fromisoformat(order["created_at"]).tzinfo is not None
 
     cart = client.get("/customers/me/cart", headers=headers).json()
     # Successful checkout should clear the cart and persist one order.
     assert cart["items"] == []
     assert cart["total"] == 0
     assert client.get(f"/customers/me/orders/{order['id']}", headers=headers).json() == order
-    assert json.loads(repositories.cart_repository.order_file.read_text())[0]["id"] == order["id"]
+    persisted_orders = json.loads(repositories.cart_repository.order_file.read_text())
+    assert persisted_orders[0]["id"] == order["id"]
+    assert persisted_orders[0]["restaurant_name"] == "Sushi Place"
+    assert persisted_orders[0]["created_at"] == order["created_at"]
 
 
 def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
@@ -741,3 +748,77 @@ def test_manager_report_requires_auth_and_returns_zeroes_without_orders(
             "cancelled": 0,
         },
     }
+
+
+def test_existing_order_remains_unchanged_after_customer_restaurant_and_menu_updates(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Later changes to customer details, restaurant metadata, or menu items must not alter placed orders.
+    register_customer()
+    customer_headers = {"Authorization": f"Bearer {sign_in()}"}
+    original_order = place_order(customer_headers)
+    assert original_order["customer_name"] == "Alex Customer"
+    assert original_order["restaurant_name"] == "Sushi Place"
+    assert original_order["delivery_address"] == "10 Main Street"
+    assert original_order["items"] == [
+        {
+            "item_id": 1111,
+            "name": "Mochi",
+            "unit_price": 5.4,
+            "quantity": 1,
+            "line_total": 5.4,
+        }
+    ]
+
+    # Update customer name and delivery address.
+    customer_update = client.patch(
+        "/customers/me",
+        headers=customer_headers,
+        json={
+            "name": "Jordan Updated",
+            "delivery_address": "999 New Boulevard",
+        },
+    )
+    assert customer_update.status_code == 200
+
+    # Update restaurant name and menu item name/price, then remove the item from the catalog.
+    manager_headers = sign_in_manager(monkeypatch)
+    restaurant_update = client.patch(
+        "/restaurants/1",
+        headers=manager_headers,
+        json={"name": "Renamed Sushi Bistro"},
+    )
+    assert restaurant_update.status_code == 200
+
+    item_update = client.patch(
+        "/restaurants/1/menu-items/1111",
+        headers=manager_headers,
+        json={"name": "Deluxe Mochi", "price": 19.99, "available": False},
+    )
+    assert item_update.status_code == 200
+
+    remaining_items = [
+        item
+        for item in json.loads(repositories.menu_repository.item_file.read_text())
+        if item["id"] != 1111
+    ]
+    repositories.menu_repository.item_file.write_text(json.dumps(remaining_items))
+
+    # Both customer and manager order endpoints must still return the exact original snapshot.
+    customer_fetched = client.get(
+        f"/customers/me/orders/{original_order['id']}",
+        headers=customer_headers,
+    )
+    assert customer_fetched.status_code == 200
+    assert customer_fetched.json() == original_order
+
+    manager_fetched = client.get(
+        f"/orders/{original_order['id']}",
+        headers=manager_headers,
+    )
+    assert manager_fetched.status_code == 200
+    assert manager_fetched.json() == original_order
+
+    persisted_orders = json.loads(repositories.cart_repository.order_file.read_text())
+    assert persisted_orders == [original_order]
