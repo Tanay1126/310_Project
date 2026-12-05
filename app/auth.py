@@ -83,8 +83,8 @@ def _driver_credentials() -> tuple[str, str]:
     password = os.getenv("ORDER_DRIVER_PASSWORD", "")
     if not email or not password:
         raise HTTPException(
-            status_code = status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail = "Driver login is not configured",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Driver login is not configured",
         )
     return email, password
 
@@ -124,9 +124,9 @@ def authenticate_driver(email: str, password: str) -> str:
     password_matches = hmac.compare_digest(password, configured_password)
     if not (email_matches and password_matches):
         raise HTTPException(
-            status_code = status.HTTP_401_UNAUTHORIZED,
-            detail = "Invalid email or password",
-            headers = {"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     return create_access_token(configured_email, _DRIVER_ROLE)
 
@@ -255,9 +255,9 @@ def get_current_driver(
 ) -> str:
     if credentials is None:
         raise HTTPException(
-            status_code = status.HTTP_401_UNAUTHORIZED,
-            detail = "Authentication required",
-            headers = {"WWW-Authenticate": "Bearer"},
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     claims = _decode_access_token(credentials.credentials)
     if claims.get("role") != _DRIVER_ROLE:
