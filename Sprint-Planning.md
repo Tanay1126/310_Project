@@ -48,6 +48,8 @@ Select the user stories that the team commits to working on during this sprint.
 
 <!-- Describe how the team will integrate the work during the sprint. -->
 
+Yug will manage coordination and help for any impending components. Meadow will manage the Kanban and authentication along with testing. Tanay will handle any inconsistencies, leverage backend tools and persistence. Gabriel will work on delivery management and driver systems. Rest of the work will be done by the team together whenever need be
+
 ---
 
 ## 5. Risks and Potential Blockers
@@ -88,8 +90,8 @@ Before ending the meeting, each team member should confirm their understanding o
 |---|---|---|
 |Flower Meadows |Documentation, Coordination, updating Github | x |
 |Gabriel Dantes |Delivery system implementation, Task review, Backend review | x |
-|Tanay Desai |Backend authentication, Rehearsing Endpoints, Establishing logic for carts and customers | x  |
-|Yug Gullapalli | | x |
+|Tanay Desai |Authorization, Making reports, Persistence handling and Docker guidance  | x  |
+|Yug Gullapalli | | |
 
 ---
 
