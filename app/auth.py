@@ -19,6 +19,7 @@ _TOKEN_TTL_SECONDS = 12 * 60 * 60
 _PASSWORD_ITERATIONS = 310_000
 _MANAGER_ROLE = "restaurant_manager"
 _ADMIN_ROLE = "admin"
+_DRIVER_ROLE = "driver"
 _bearer_scheme = HTTPBearer(
     scheme_name="BearerAuth",
     bearerFormat="Opaque",
@@ -77,6 +78,17 @@ def _admin_credentials() -> tuple[str, str]:
     return email, password
 
 
+def _driver_credentials() -> tuple[str, str]:
+    email = os.getenv("ORDER_DRIVER_EMAIL", "").strip().casefold()
+    password = os.getenv("ORDER_DRIVER_PASSWORD", "")
+    if not email or not password:
+        raise HTTPException(
+            status_code = status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail = "Driver login is not configured",
+        )
+    return email, password
+
+
 def authenticate_manager(email: str, password: str) -> str:
     staff = staff_repository.get_staff_by_email(email)
     if (
@@ -104,6 +116,19 @@ def authenticate_admin(email: str, password: str) -> str:
             headers={"WWW-Authenticate": "Bearer"},
         )
     return create_access_token(configured_email, _ADMIN_ROLE)
+
+
+def authenticate_driver(email: str, password: str) -> str:
+    configured_email, configured_password = _driver_credentials()
+    email_matches = hmac.compare_digest(email.strip().casefold(), configured_email)
+    password_matches = hmac.compare_digest(password, configured_password)
+    if not (email_matches and password_matches):
+        raise HTTPException(
+            status_code = status.HTTP_401_UNAUTHORIZED,
+            detail = "Invalid email or password",
+            headers = {"WWW-Authenticate": "Bearer"},
+        )
+    return create_access_token(configured_email, _DRIVER_ROLE)
 
 
 def _decode_access_token(token: str) -> dict[str, Any]:
@@ -221,5 +246,29 @@ def get_current_admin(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator role required",
+        )
+    return configured_email
+
+
+def get_current_driver(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+) -> str:
+    if credentials is None:
+        raise HTTPException(
+            status_code = status.HTTP_401_UNAUTHORIZED,
+            detail = "Authentication required",
+            headers = {"WWW-Authenticate": "Bearer"},
+        )
+    claims = _decode_access_token(credentials.credentials)
+    if claims.get("role") != _DRIVER_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Driver role required",
+        )
+    configured_email, _ = _driver_credentials()
+    if claims.get("sub") != configured_email:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Driver role required",
         )
     return configured_email
