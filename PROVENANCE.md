@@ -76,6 +76,8 @@ AI GENERATED
 Added tests for staffing and authorization
 AI GENERATED
 
+Docker verification and frontend matching along with README
+AI GENERATED
 
 Gabriel
 

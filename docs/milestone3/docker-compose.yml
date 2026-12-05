@@ -1,16 +1,9 @@
 services:
   backend:
     image: cosc310-backend:local
-    build:
-      context: ../..
-      dockerfile: docs/milestone3/Dockerfile
-    environment:
-      ORDER_ADMIN_EMAIL: ${ORDER_ADMIN_EMAIL:?Set ORDER_ADMIN_EMAIL in the milestone3 .env}
-      ORDER_ADMIN_PASSWORD: ${ORDER_ADMIN_PASSWORD:?Set ORDER_ADMIN_PASSWORD in the milestone3 .env}
-      DEMO_CUSTOMER_NAME: ${DEMO_CUSTOMER_NAME:?Set DEMO_CUSTOMER_NAME in the milestone3 .env}
-      DEMO_CUSTOMER_EMAIL: ${DEMO_CUSTOMER_EMAIL:?Set DEMO_CUSTOMER_EMAIL in the milestone3 .env}
-      DEMO_CUSTOMER_PASSWORD: ${DEMO_CUSTOMER_PASSWORD:?Set DEMO_CUSTOMER_PASSWORD in the milestone3 .env}
-      DEMO_CUSTOMER_DELIVERY_ADDRESS: ${DEMO_CUSTOMER_DELIVERY_ADDRESS:?Set DEMO_CUSTOMER_DELIVERY_ADDRESS in the milestone3 .env}
+    pull_policy: never
+    env_file:
+      - .env.example
     ports:
       - "8000:8000"
     volumes:
@@ -29,14 +22,12 @@ services:
 
   frontend:
     image: cosc310-frontend:local
-    build:
-      context: ../..
-      dockerfile: docs/milestone3/FrontendDockerfile
+    pull_policy: never
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-8080}:80"
+      - "8080:80"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
