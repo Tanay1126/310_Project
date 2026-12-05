@@ -10,6 +10,7 @@ from app.schemas.cart_schemas import(
 from app.schemas.customer_schemas import(
     Customer
 )
+from app.schemas.delivery_schemas import CustomerDeliveryProgress
 from app.services import cart_service
 
 router = APIRouter(prefix="/customers", tags=["customers"])
@@ -137,6 +138,25 @@ def read_customer_orders(
     customer: Customer = Depends(get_current_customer),
 ) -> list[Order]:
     return cart_service.list_customer_orders(customer.id)
+
+
+@router.get(
+    "/me/orders/{order_id}/delivery",
+    response_model=CustomerDeliveryProgress,
+    summary="Get delivery progress for one of the signed-in customer's orders",
+    responses={
+        401: {"description": "Authentication required"},
+        404: {"description": "Order or delivery not found"},
+    },
+)
+def read_customer_order_delivery(
+    order_id: int,
+    customer: Customer = Depends(get_current_customer),
+) -> CustomerDeliveryProgress:
+    try:
+        return cart_service.get_customer_delivery_progress(customer.id, order_id)
+    except cart_service.WorkflowError as error:
+        raise _handle_workflow_error(error) from error
 
 
 @router.get(

@@ -215,8 +215,19 @@
         </div>
       </div>
       <p id="cart-message" class="message" role="status"></p>
-      <h2>Order history</h2>
-      <div id="order-list" aria-live="polite"></div>
+      <h2>Active orders</h2>
+      <div id="active-order-list" aria-live="polite"></div>
+      <div class="workflow-actions">
+        <h2>Previous orders</h2>
+        <button
+          id="order-history-toggle"
+          class="secondary"
+          type="button"
+          aria-controls="order-list"
+          aria-expanded="false"
+        >View previous orders</button>
+      </div>
+      <div id="order-list" aria-live="polite" hidden></div>
     </section>
 
     <section id="manager-workflow" aria-labelledby="manager-heading">
@@ -265,6 +276,8 @@
     const cartContent = document.querySelector("#cart-content");
     const cartTotal = document.querySelector("#cart-total");
     const cartMessage = document.querySelector("#cart-message");
+    const activeOrderList = document.querySelector("#active-order-list");
+    const orderHistoryToggle = document.querySelector("#order-history-toggle");
     const orderList = document.querySelector("#order-list");
     const managerLoginForm = document.querySelector("#manager-login-form");
     const managerSignOutButton = document.querySelector("#manager-sign-out");
@@ -275,6 +288,7 @@
     const driverMessage = document.querySelector("#driver-message");
     const driverDeliveryList = document.querySelector("#driver-delivery-list");
     let signedInCustomer = null;
+    let orderHistoryVisible = false;
     let currentFilters = {};
     const orderTransitions = {
       placed: ["confirmed", "cancelled"],
@@ -343,13 +357,24 @@
       signedInMessage.textContent = authenticated
         ? `Signed in as ${customer.name} (${customer.email}).`
         : "";
+      setOrderHistoryVisible(false);
       if (authenticated) {
         loadCart();
         loadOrders();
       } else {
         cartContent.replaceChildren();
+        activeOrderList.replaceChildren();
         orderList.replaceChildren();
       }
+    }
+
+    function setOrderHistoryVisible(visible) {
+      orderHistoryVisible = visible;
+      orderList.hidden = !visible;
+      orderHistoryToggle.textContent = visible
+        ? "Hide previous orders"
+        : "View previous orders";
+      orderHistoryToggle.setAttribute("aria-expanded", String(visible));
     }
 
     async function loadCart() {
@@ -423,23 +448,71 @@
       }
     }
 
+    function renderOrderSummary(parent, order) {
+      const items = order.items
+        .map(item => `${item.quantity} × ${item.name} — $${item.unit_price.toFixed(2)} each`)
+        .join(", ");
+      addText(
+        parent,
+        "p",
+        `Order #${order.id} (${orderStatusLabel(order.status)}): ${items} — Total: $${order.total.toFixed(2)}`
+      );
+    }
+
+    function addDeliveryProgressAction(parent, order) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "secondary";
+      button.textContent = "View delivery progress";
+      button.setAttribute("aria-expanded", "false");
+      const progressMessage = document.createElement("p");
+      progressMessage.id = `delivery-progress-${order.id}`;
+      progressMessage.className = "muted";
+      progressMessage.setAttribute("role", "status");
+      progressMessage.hidden = true;
+      button.setAttribute("aria-controls", progressMessage.id);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        progressMessage.hidden = false;
+        progressMessage.textContent = "Loading delivery progress…";
+        try {
+          const progress = await requestJson(
+            `/customers/me/orders/${order.id}/delivery`
+          );
+          progressMessage.textContent =
+            `Delivery status: ${progress.status.replace(/_/g, " ")}`;
+          button.textContent = "Refresh delivery progress";
+          button.setAttribute("aria-expanded", "true");
+        } catch (error) {
+          progressMessage.textContent =
+            `Could not load delivery progress: ${error.message}`;
+          button.setAttribute("aria-expanded", "true");
+        } finally {
+          button.disabled = false;
+        }
+      });
+      parent.append(button, progressMessage);
+    }
+
     async function loadOrders() {
       try {
         const orders = await requestJson("/customers/me/orders");
+        activeOrderList.replaceChildren();
         orderList.replaceChildren();
-        if (!orders.length) {
-          addText(orderList, "p", "No orders yet.", "muted");
-          return;
+        const activeOrders = orders.filter(
+          order => !["delivered", "cancelled"].includes(order.status)
+        );
+        const previousOrders = orders.filter(
+          order => ["delivered", "cancelled"].includes(order.status)
+        );
+        if (!activeOrders.length) {
+          addText(activeOrderList, "p", "No active orders.", "muted");
         }
-        for (const order of orders) {
+        for (const order of activeOrders) {
           const row = document.createElement("article");
           row.className = "order-card";
-          const names = order.items.map(item => `${item.quantity} × ${item.name}`).join(", ");
-          addText(
-            row,
-            "p",
-            `Order #${order.id} (${orderStatusLabel(order.status)}): ${names} — $${order.total.toFixed(2)}`
-          );
+          renderOrderSummary(row, order);
+          addDeliveryProgressAction(row, order);
           if (["placed", "confirmed"].includes(order.status)) {
             const cancelButton = document.createElement("button");
             cancelButton.type = "button";
@@ -457,10 +530,36 @@
             });
             row.append(cancelButton);
           }
-          orderList.append(row);
+          activeOrderList.append(row);
+        }
+        if (orderHistoryVisible) {
+          if (!previousOrders.length) {
+            addText(orderList, "p", "No previous orders yet.", "muted");
+          }
+          for (const order of previousOrders) {
+            const row = document.createElement("article");
+            row.className = "order-card";
+            renderOrderSummary(row, order);
+            orderList.append(row);
+          }
         }
       } catch (error) {
-        addText(orderList, "p", `Could not load orders: ${error.message}`, "muted");
+        activeOrderList.replaceChildren();
+        addText(
+          activeOrderList,
+          "p",
+          `Could not load orders: ${error.message}`,
+          "muted"
+        );
+        if (orderHistoryVisible) {
+          orderList.replaceChildren();
+          addText(
+            orderList,
+            "p",
+            `Could not load orders: ${error.message}`,
+            "muted"
+          );
+        }
       }
     }
 
@@ -774,6 +873,11 @@
       sessionStorage.removeItem("access_token");
       setSignedIn(null);
       accountMessage.textContent = "You have signed out.";
+    });
+
+    orderHistoryToggle.addEventListener("click", async () => {
+      setOrderHistoryVisible(!orderHistoryVisible);
+      if (orderHistoryVisible) await loadOrders();
     });
 
     managerLoginForm.addEventListener("submit", async event => {
