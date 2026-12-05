@@ -23,6 +23,7 @@ def isolated_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
 
     active_creds = hash_password("DriverPass123!")
     inactive_creds = hash_password("InactivePass123!")
+    second_driver_creds = hash_password("SecondDriverPass123!")
     _write_json(
         drivers_file,
         [
@@ -41,6 +42,14 @@ def isolated_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, 
                 "role": "driver",
                 "active": False,
                 **inactive_creds,
+            },
+            {
+                "id": 3,
+                "name": "Charlie Driver",
+                "email": "charlie@example.com",
+                "role": "driver",
+                "active": True,
+                **second_driver_creds,
             },
         ],
     )
@@ -273,6 +282,36 @@ def test_full_delivery_progression_syncs_order_status(
     headers=driver_headers,
     )
     assert after_complete.status_code == 409
+
+
+def test_driver_cannot_update_another_drivers_delivery(
+    client: TestClient, driver_headers: dict[str, str]
+) -> None:
+    created = client.post(
+        "/deliveries",
+        json={"order_id": 101, "driver_id": 1},
+        headers=driver_headers,
+    )
+    second_driver_login = client.post(
+        "/drivers/login",
+        json={
+            "email": "charlie@example.com",
+            "password": "SecondDriverPass123!",
+        },
+    )
+    second_driver_headers = {
+        "Authorization": f"Bearer {second_driver_login.json()['access_token']}"
+    }
+
+    response = client.patch(
+        f"/deliveries/{created.json()['id']}/status",
+        json={"status": "picked_up"},
+        headers=second_driver_headers,
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Delivery is not assigned to this driver"
+    assert delivery_repository.get_delivery(created.json()["id"])["status"] == "assigned"
 
 
 def test_cannot_pick_up_order_that_is_not_ready(
