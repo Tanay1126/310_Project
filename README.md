@@ -39,6 +39,10 @@ The frontend and API are available at `http://127.0.0.1:8000`. Interactive Swagg
 
 ## Docker release and demo
 
+The Milestone 3 submission bundle, including its Dockerfiles, Compose file,
+demo data, and deployment instructions, is in [docs/milestone3](docs/milestone3/README.md).
+The commands below use the repository-root `compose.yaml`.
+
 The Docker release uses separate backend and frontend images. Docker Compose
 starts the FastAPI backend and an Nginx frontend, routes browser API requests to
 the backend, waits for the backend health check, and bind-mounts the repository's
