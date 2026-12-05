@@ -1,6 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
-from app.auth import authenticate_driver, get_current_driver
+from app.auth import (
+    authenticate_driver,
+    get_current_admin_or_driver,
+    get_current_driver,
+)
 from app.services import delivery_service
 from app.repositories import driver_repository, delivery_repository
 from app.schemas.customer_schemas import CustomerLogin
@@ -41,13 +45,13 @@ def read_drivers(_: str = Depends(get_current_driver)) -> list[Driver]:
     summary="Create a driver account",
     responses={
         401: {"description": "Authentication required"},
-        403: {"description": "Driver role required"},
+        403: {"description": "Administrator or driver role required"},
         409: {"description": "Driver email already exists"},
     },
 )
 def create_driver(
     driver: DriverCreate,
-    _: str = Depends(get_current_driver),
+    _: str = Depends(get_current_admin_or_driver),
 ) -> Driver:
     try:
         return delivery_service.create_driver(driver)

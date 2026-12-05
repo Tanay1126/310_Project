@@ -598,6 +598,7 @@ def test_admin_provisions_and_revokes_manager_accounts(
     isolated_workflow_data: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    repositories.staff_repository.staff_file.write_text("[]\n", encoding="utf-8")
     admin_headers = sign_in_admin(monkeypatch)
     created = client.post(
         "/admin/staff",
