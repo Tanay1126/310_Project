@@ -1,4 +1,5 @@
 import json
+import runpy
 from pathlib import Path
 
 import pytest
@@ -115,3 +116,27 @@ def test_json_reader_rejects_non_array_document(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Expected a JSON array"):
         json_store.read_records(data_file)
+
+
+def test_demo_seed_script_creates_customer_idempotently(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    customer_file = tmp_path / "customers.json"
+    customer_file.write_text("[]\n", encoding="utf-8")
+    monkeypatch.setattr(customer_repository, "customer_file", customer_file)
+    monkeypatch.setenv("DEMO_CUSTOMER_NAME", "Demo Customer")
+    monkeypatch.setenv("DEMO_CUSTOMER_EMAIL", "customer@example.test")
+    monkeypatch.setenv("DEMO_CUSTOMER_PASSWORD", "DemoCustomer123!")
+    monkeypatch.setenv("DEMO_CUSTOMER_DELIVERY_ADDRESS", "123 Demo Street")
+
+    script = Path(__file__).resolve().parents[1] / "docker" / "seed_demo_customer.py"
+    main = runpy.run_path(str(script), run_name="seed_demo_customer")["main"]
+
+    main()
+    main()
+
+    records = json.loads(customer_file.read_text(encoding="utf-8"))
+    assert len(records) == 1
+    assert records[0]["email"] == "customer@example.test"
+    assert records[0]["password_hash"] != "DemoCustomer123!"
