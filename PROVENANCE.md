@@ -76,6 +76,18 @@ AI GENERATED
 Added tests for staffing and authorization
 AI GENERATED
 
+Implemented user stories E
+AI GENERATED
+
+Seeked refactoring and restructuring advice from copilot
+AI ASSISTED
+
+Updated repo layer structure 
+AI GENERATED
+
+Added persisntence layering and workflow tests
+AI GENERATED
+
 
 Gabriel
 
