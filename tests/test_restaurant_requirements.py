@@ -23,7 +23,7 @@ def isolated_data(
     restaurant_path.write_bytes(original_restaurant_data)
     item_path.write_bytes((source_data / "items.json").read_bytes())
     monkeypatch.setattr(repositories.restaurant_repository, "restaurant_file", restaurant_path)
-    monkeypatch.setattr(repositories.restaurant_repository, "item_file", item_path)
+    monkeypatch.setattr(repositories.menu_repository, "item_file", item_path)
     return source_restaurant_path, original_restaurant_data
 
 
@@ -67,7 +67,7 @@ def test_read_menu_items_distinguishes_empty_and_missing_menu(
 ) -> None:
     item_path = tmp_path / "items.json"
     item_path.write_text("[]", encoding="utf-8")
-    monkeypatch.setattr(repositories.restaurant_repository, "item_file", item_path)
+    monkeypatch.setattr(repositories.menu_repository, "item_file", item_path)
 
     response = client.get("/restaurants/1/menus/11/items")
     assert response.status_code == 200
@@ -79,10 +79,12 @@ def test_read_menu_items_distinguishes_empty_and_missing_menu(
 
 def test_create_and_update_restaurant(
     isolated_data: tuple[Path, bytes],
+    staff_headers: dict[str, dict[str, str]],
 ) -> None:
     source_restaurant_path, original_restaurant_data = isolated_data
     response = client.post(
         "/restaurants/",
+        headers=staff_headers["manager"],
         json={"name": "New Bistro", "cuisine": "French", "rating": 4.8},
     )
     assert response.status_code == 201
@@ -90,6 +92,7 @@ def test_create_and_update_restaurant(
 
     response = client.patch(
         f"/restaurants/{restaurant_id}",
+        headers=staff_headers["manager"],
         json={"description": "A neighborhood restaurant"},
     )
     assert response.status_code == 200
@@ -101,9 +104,13 @@ def test_create_and_update_restaurant(
     assert source_restaurant_path.read_bytes() == original_restaurant_data
 
 
-def test_create_read_and_update_menu_item(isolated_data: tuple[Path, bytes]) -> None:
+def test_create_read_and_update_menu_item(
+    isolated_data: tuple[Path, bytes],
+    staff_headers: dict[str, dict[str, str]],
+) -> None:
     response = client.post(
         "/restaurants/1/menu-items",
+        headers=staff_headers["manager"],
         json={"category_id": 111, "name": "Dorayaki", "price": 4.25},
     )
     assert response.status_code == 201
@@ -115,13 +122,14 @@ def test_create_read_and_update_menu_item(isolated_data: tuple[Path, bytes]) -> 
 
     response = client.patch(
         f"/restaurants/1/menu-items/{item_id}",
+        headers=staff_headers["manager"],
         json={"price": 4.5},
     )
     assert response.status_code == 200
     assert response.json()["price"] == 4.5
 
     response = client.post(
-        "/restaurants/1/menu-items",
+        "/menus/1/menu-items",
         json={"category_id": 999999, "name": "Orphan", "price": 1.0},
     )
     assert response.status_code == 404
