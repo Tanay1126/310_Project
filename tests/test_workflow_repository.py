@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from app.repositories import customer_repository, cart_repository
+from app.repositories import cart_repository, customer_repository, json_store
 
 
 @pytest.fixture
@@ -87,3 +87,31 @@ def test_repository_persists_orders_with_stable_ids_and_customer_lookup(
 
     records = json.loads(isolated_workflow_repository["orders"].read_text())
     assert [record["id"] for record in records] == [1, 2]
+
+
+def test_json_write_failure_preserves_existing_file_and_cleans_temporary_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    data_file = tmp_path / "records.json"
+    original_contents = '[{"id": 1, "name": "Existing"}]\n'
+    data_file.write_text(original_contents, encoding="utf-8")
+
+    def fail_replace(source: str | Path, destination: str | Path) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(json_store.os, "replace", fail_replace)
+
+    with pytest.raises(OSError, match="simulated replace failure"):
+        json_store.write_records(data_file, [{"id": 2, "name": "New"}])
+
+    assert data_file.read_text(encoding="utf-8") == original_contents
+    assert list(tmp_path.glob(".records.json.*.tmp")) == []
+
+
+def test_json_reader_rejects_non_array_document(tmp_path: Path) -> None:
+    data_file = tmp_path / "records.json"
+    data_file.write_text('{"id": 1}\n', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Expected a JSON array"):
+        json_store.read_records(data_file)

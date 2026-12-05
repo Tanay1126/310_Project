@@ -158,6 +158,13 @@ Restaurant records are stored in [`data/restaurants.json`](data/restaurants.json
 Restaurant and menu-item create/update operations are persisted to the corresponding JSON files in `data/`.
 Customer accounts, manager accounts, active carts, and order snapshots are stored in `data/customers.json`, `data/staff.json`, `data/carts.json`, and `data/orders.json`. Customer workflow endpoints other than registration and sign-in require `Authorization: Bearer <access_token>`. Passwords are stored as salted PBKDF2 hashes; bearer tokens expire after 12 hours and are invalidated when the application restarts.
 
+JSON repository writes are staged in a temporary file in the same data directory
+and then atomically replace the previous file. A failed write is returned as a
+server error and leaves the previous file intact. Checkout persists the order
+before clearing the cart; if order persistence fails, the request fails and the
+cart remains available for retry. Malformed JSON or an unexpected document
+shape is reported as a data error rather than treated as empty records.
+
 Tests:
 From the repository root, the command to run tests is:
 
