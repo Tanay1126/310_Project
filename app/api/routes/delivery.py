@@ -51,7 +51,7 @@ def create_driver(
 ) -> Driver:
     try:
         return delivery_service.create_driver(driver)
-    except delivery_service.DriverError as error:
+    except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=str(error),
@@ -74,7 +74,7 @@ def deactivate_driver(
 ) -> Response:
     try:
         delivery_service.deactivate_driver(driver_id)
-    except delivery_service.DriverError as error:
+    except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=str(error),
@@ -100,7 +100,7 @@ def create_delivery(
 ) -> Delivery:
     try:
         return delivery_service.create_delivery(delivery)
-    except delivery_service.DriverError as error:
+    except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=str(error),
@@ -181,7 +181,7 @@ def assign_driver_to_delivery(
 ) -> Delivery:
     try:
         return delivery_service.assign_driver(delivery_id, driver_id)
-    except delivery_service.DriverError as error:
+    except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=str(error),
@@ -206,7 +206,7 @@ def update_delivery_status(
 ) -> Delivery:
     try:
         return delivery_service.update_delivery_status(delivery_id, update)
-    except delivery_service.DriverError as error:
+    except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,
             detail=str(error),

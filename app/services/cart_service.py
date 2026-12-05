@@ -1,5 +1,6 @@
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
+from datetime import datetime, timezone
 
 from app.repositories import cart_repository
 from app.schemas.cart_schemas import(
@@ -9,9 +10,8 @@ from app.schemas.cart_schemas import(
     OrderStatus,
 )
 from app.services.menu_service import get_menu_item_context
-from app.schemas.customer_schemas import(
-    Customer
-)
+from app.schemas.customer_schemas import Customer
+from app.services.restaurant_service import get_restaurant
 
 class WorkflowError(Exception):
     def __init__(self, message: str, status_code: int) -> None:
@@ -144,6 +144,10 @@ def checkout(customer: Customer) -> Order:
     if not customer.active:
         raise WorkflowError("Inactive customers cannot check out", 403)
 
+    restaurant = get_restaurant(cart["restaurant_id"])
+    if restaurant is None:
+        raise WorkflowError("The restaurant is no longer available", 409)
+
     lines: list[CartLine] = []
     for entry in cart["items"]:
         context = get_menu_item_context(entry["item_id"])
@@ -165,17 +169,19 @@ def checkout(customer: Customer) -> Order:
             )
         )
     subtotal = _money(sum(line.line_total for line in lines))
-    # Persist a snapshot of names and prices before clearing the customer's cart.
+    # Persist a snapshot of names, prices and timestamp before clearing the customer's cart.
     order_record = cart_repository.create_order(
         {
             "customer_id": customer.id,
-            "restaurant_id": cart["restaurant_id"],
+            "restaurant_id": restaurant.id,
             "customer_name": customer.name,
+            "restaurant_name": restaurant.name,
             "delivery_address": customer.delivery_address,
             "items": [line.model_dump() for line in lines],
             "subtotal": subtotal,
             "total": subtotal,
             "status": OrderStatus.PLACED.value,
+            "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         }
     )
     cart["items"] = []

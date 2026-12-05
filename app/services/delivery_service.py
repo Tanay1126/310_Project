@@ -9,7 +9,7 @@ from app.schemas.delivery_schemas import Delivery, DeliveryCreate, DeliveryStatu
 from app.schemas.cart_schemas import OrderStatus
 
 
-class DriverError(Exception):
+class WorkflowError(Exception):
     def __init__(self, message: str, status_code: int) -> None:
         super().__init__(message)
         self.status_code = status_code
@@ -24,7 +24,7 @@ def list_drivers() -> list[Driver]:
 
 def create_driver(driver: DriverCreate) -> Driver:
     if driver_repository.get_driver_by_email(driver.email) is not None:
-        raise DriverError("A driver account with this email already exists", 409)
+        raise WorkflowError("A driver account with this email already exists", 409)
 
     credentials: dict[str, Any] = hash_password(driver.password)
     record = driver_repository.create_driver(
@@ -42,7 +42,7 @@ def create_driver(driver: DriverCreate) -> Driver:
 def deactivate_driver(driver_id: int) -> None:
     record = driver_repository.get_driver(driver_id)
     if record is None or record["role"] != "driver":
-        raise DriverError("Driver account not found", 404)
+        raise WorkflowError("Driver account not found", 404)
     if not record["active"]:
         return
     driver_repository.deactivate_driver(driver_id)
@@ -51,18 +51,18 @@ def deactivate_driver(driver_id: int) -> None:
 def create_delivery(delivery: DeliveryCreate) -> Delivery:
     order = cart_repository.get_order(delivery.order_id)
     if order is None:
-        raise DriverError("Associated order not found", 404)
+        raise WorkflowError("Associated order not found", 404)
     elif order["status"] in ["delivered", "cancelled"]:
-        raise DriverError("Cannot create a delivery for a completed or cancelled order", 409)
+        raise WorkflowError("Cannot create a delivery for a completed or cancelled order", 409)
 
     if delivery_repository.get_delivery_by_order_id(delivery.order_id) is not None:
-        raise DriverError("A delivery for this order already exists", 409)
+        raise WorkflowError("A delivery for this order already exists", 409)
 
     status = "pending"
     if delivery.driver_id is not None:
         driver = driver_repository.get_driver(delivery.driver_id)
         if driver is None or not driver["active"] or driver["role"] != "driver":
-            raise DriverError("Driver not found or inactive", 404)
+            raise WorkflowError("Driver not found or inactive", 404)
         status = "assigned"
 
     now = datetime.now(timezone.utc).isoformat()
@@ -81,15 +81,15 @@ def create_delivery(delivery: DeliveryCreate) -> Delivery:
 def assign_driver(delivery_id: int, driver_id: int) -> Delivery:
     delivery = delivery_repository.get_delivery(delivery_id)
     if delivery is None:
-        raise DriverError("Delivery not found", 404)
+        raise WorkflowError("Delivery not found", 404)
     elif delivery["status"] in ["delivered", "cancelled"]:
-        raise DriverError("Cannot assign a driver to a completed or cancelled delivery", 409)
+        raise WorkflowError("Cannot assign a driver to a completed or cancelled delivery", 409)
 
     driver = driver_repository.get_driver(driver_id)
     if driver is None or driver["role"] != "driver":
-        raise DriverError("Driver not found", 404)
+        raise WorkflowError("Driver not found", 404)
     elif not driver["active"]:
-        raise DriverError("Cannot assign an inactive driver", 409)
+        raise WorkflowError("Cannot assign an inactive driver", 409)
 
     status = "assigned" if delivery["status"] == "pending" else delivery["status"]
     updates = {"driver_id": driver_id, "status": status, "updated_at": datetime.now(timezone.utc).isoformat()}
@@ -99,17 +99,17 @@ def assign_driver(delivery_id: int, driver_id: int) -> Delivery:
 def update_delivery_status(delivery_id: int, update: DeliveryStatusUpdate) -> Delivery:
     delivery = delivery_repository.get_delivery(delivery_id)
     if delivery is None:
-        raise DriverError("Delivery not found", 404)
+        raise WorkflowError("Delivery not found", 404)
     elif delivery["status"] in ["delivered", "cancelled"]:
-        raise DriverError("Cannot update the status of a completed or cancelled delivery", 409)
+        raise WorkflowError("Cannot update the status of a completed or cancelled delivery", 409)
     elif update.status in ["assigned", "picked_up", "in_transit", "delivered"] and delivery["driver_id"] is None:
-        raise DriverError("Cannot assign a delivery without a driver", 409)
+        raise WorkflowError("Cannot assign a delivery without a driver", 409)
 
     order = cart_repository.get_order(delivery["order_id"])
     if order is None:
-        raise DriverError("Associated order not found", 404)
+        raise WorkflowError("Associated order not found", 404)
     elif order["status"] in ["delivered", "cancelled"]:
-        raise DriverError("Cannot update the status of a delivery with a completed or cancelled order", 409)
+        raise WorkflowError("Cannot update the status of a delivery with a completed or cancelled order", 409)
     
     try:
         match update.status:
@@ -122,7 +122,7 @@ def update_delivery_status(delivery_id: int, update: DeliveryStatusUpdate) -> De
                 if order["status"] in [OrderStatus.PLACED.value, OrderStatus.CONFIRMED.value]:
                     cart_service.update_order_status(order["id"], OrderStatus.CANCELLED)
     except cart_service.WorkflowError as e:
-        raise DriverError(f"Error updating order status: {str(e)}", e.status_code) from e
+        raise WorkflowError(f"Error updating order status: {str(e)}", e.status_code) from e
 
     updated = {"status": update.status, "updated_at": datetime.now(timezone.utc).isoformat()}
     if update.notes is not None:
