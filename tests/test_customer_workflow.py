@@ -266,6 +266,34 @@ def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
     assert json.loads(repositories.cart_repository.order_file.read_text()) == []
 
 
+def test_checkout_order_persistence_failure_keeps_cart_and_creates_no_order(
+    isolated_workflow_data: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    register_customer()
+    headers = {"Authorization": f"Bearer {sign_in()}"}
+    added = client.post(
+        "/customers/me/cart/items",
+        headers=headers,
+        json={"item_id": 1111, "quantity": 2},
+    )
+    assert added.status_code == 200
+    original_cart = added.json()
+
+    def fail_create_order(order: dict) -> dict:
+        raise OSError("simulated order persistence failure")
+
+    monkeypatch.setattr(
+        repositories.cart_repository, "create_order", fail_create_order
+    )
+    failure_client = TestClient(app, raise_server_exceptions=False)
+    response = failure_client.post("/customers/me/checkout", headers=headers)
+
+    assert response.status_code == 500
+    assert client.get("/customers/me/cart", headers=headers).json() == original_cart
+    assert json.loads(repositories.cart_repository.order_file.read_text()) == []
+
+
 def test_cart_quantity_remove_clear_and_empty_checkout(
     isolated_workflow_data: None,
 ) -> None:

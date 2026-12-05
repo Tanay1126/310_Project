@@ -1,25 +1,15 @@
-import json
 from pathlib import Path
 from typing import Any
+
+from app.repositories.json_store import read_records, write_records
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 # JSON file locations and access in the repository, not in route handlers.
 restaurant_file = DATA_DIR / "restaurants.json"
 
-def _read_records(data_file: Path) -> list[dict[str, Any]]:
-    with data_file.open(encoding="utf-8") as file:
-        return json.load(file)
-
-
-def _write_records(data_file: Path, records: list[dict[str, Any]]) -> None:
-    with data_file.open("w", encoding="utf-8") as file:
-        json.dump(records, file, ensure_ascii=False, indent=2)
-        file.write("\n")
-
-
 def read_restaurants(data_file: Path | None = None) -> list[dict[str, Any]]:
-    return _read_records(data_file if data_file is not None else restaurant_file)
+    return read_records(data_file if data_file is not None else restaurant_file)
 
 
 def create_restaurant(
@@ -29,7 +19,7 @@ def create_restaurant(
     restaurants = read_restaurants(data_file)
     record_with_id = {"id": max((item["id"] for item in restaurants), default=0) + 1, **record}
     restaurants.append(record_with_id)
-    _write_records(data_file, restaurants)
+    write_records(data_file, restaurants)
     return record_with_id
 
 
@@ -42,5 +32,5 @@ def update_restaurant(
     if restaurant is None:
         return None
     restaurant.update(changes)
-    _write_records(data_file, restaurants)
+    write_records(data_file, restaurants)
     return restaurant

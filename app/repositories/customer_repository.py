@@ -1,25 +1,15 @@
-import json
 from pathlib import Path
 from typing import Any
+
+from app.repositories.json_store import read_records, write_records
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 customer_file = DATA_DIR / "customers.json"
 
 
-def _read_records(data_file: Path) -> list[dict[str, Any]]:
-    with data_file.open(encoding="utf-8") as file:
-        return json.load(file)
-
-
-def _write_records(data_file: Path, records: list[dict[str, Any]]) -> None:
-    with data_file.open("w", encoding="utf-8") as file:
-        json.dump(records, file, ensure_ascii=False, indent=2)
-        file.write("\n")
-
-
 def read_customers() -> list[dict[str, Any]]:
-    return _read_records(customer_file)
+    return read_records(customer_file)
 
 
 def get_customer(customer_id: int) -> dict[str, Any] | None:
@@ -43,7 +33,7 @@ def create_customer(record: dict[str, Any]) -> dict[str, Any]:
         **record,
     }
     customers.append(customer)
-    _write_records(customer_file, customers)
+    write_records(customer_file, customers)
     return customer
 
 
@@ -58,5 +48,5 @@ def update_customer(
     if customer is None:
         return None
     customer.update(changes)
-    _write_records(customer_file, customers)
+    write_records(customer_file, customers)
     return customer

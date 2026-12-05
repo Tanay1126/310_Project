@@ -1,6 +1,7 @@
-import json
 from pathlib import Path
 from typing import Any
+
+from app.repositories.json_store import read_records, write_records
 
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
@@ -8,14 +9,11 @@ staff_file = DATA_DIR / "staff.json"
 
 
 def _read_staff() -> list[dict[str, Any]]:
-    with staff_file.open(encoding="utf-8") as file:
-        return json.load(file)
+    return read_records(staff_file)
 
 
 def _write_staff(staff: list[dict[str, Any]]) -> None:
-    with staff_file.open("w", encoding="utf-8") as file:
-        json.dump(staff, file, ensure_ascii=False, indent=2)
-        file.write("\n")
+    write_records(staff_file, staff)
 
 
 def list_staff() -> list[dict[str, Any]]:
