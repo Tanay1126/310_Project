@@ -8,7 +8,7 @@ class CustomerCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     delivery_address: str = Field(min_length=1, max_length=500)
 
-    @field_validator("name", "email", "delivery_address")
+    @field_validator("name", "email", "delivery_address", mode = "before")
     @classmethod
     def strip_required_text(cls, value: str) -> str:
         normalized = value.strip()
