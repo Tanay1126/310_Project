@@ -294,6 +294,10 @@
       return element;
     }
 
+    function orderStatusLabel(status) {
+      return status === "ready" ? "ready for delivery" : status.replace(/_/g, " ");
+    }
+
     async function requestJson(url, options = {}) {
       const headers = new Headers(options.headers || {});
       const token = sessionStorage.getItem("access_token");
@@ -434,7 +438,7 @@
           addText(
             row,
             "p",
-            `Order #${order.id} (${order.status}): ${names} — $${order.total.toFixed(2)}`
+            `Order #${order.id} (${orderStatusLabel(order.status)}): ${names} — $${order.total.toFixed(2)}`
           );
           if (["placed", "confirmed"].includes(order.status)) {
             const cancelButton = document.createElement("button");
@@ -495,13 +499,19 @@
             for (const status of availableStatuses) {
               const option = document.createElement("option");
               option.value = status;
-              option.textContent = status.replace(/_/g, " ");
+              option.textContent = orderStatusLabel(status);
               select.append(option);
             }
             label.append(select);
             const updateButton = document.createElement("button");
             updateButton.type = "submit";
-            updateButton.textContent = "Update order";
+            const updateButtonLabel = () => {
+              updateButton.textContent = select.value === "ready"
+                ? "Mark ready for delivery"
+                : "Update order";
+            };
+            updateButtonLabel();
+            select.addEventListener("change", updateButtonLabel);
             form.append(label, updateButton);
             form.addEventListener("submit", async event => {
               event.preventDefault();
