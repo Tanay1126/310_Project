@@ -202,10 +202,18 @@ def assign_driver_to_delivery(
 def update_delivery_status(
     delivery_id: int,
     update: DeliveryStatusUpdate,
-    _: str = Depends(get_current_driver),
+    current_driver: str = Depends(get_current_driver),
 ) -> Delivery:
     try:
-        return delivery_service.update_delivery_status(delivery_id, update)
+        driver = driver_repository.get_driver_by_email(current_driver)
+        if driver is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Driver not found",
+            )
+        return delivery_service.update_delivery_status(
+            delivery_id, update, driver["id"]
+        )
     except delivery_service.WorkflowError as error:
         raise HTTPException(
             status_code=error.status_code,

@@ -232,6 +232,21 @@
       <p id="manager-message" class="message" role="status"></p>
       <div id="manager-order-list" aria-live="polite" hidden></div>
     </section>
+
+    <section id="driver-workflow" aria-labelledby="driver-heading">
+      <div class="workflow-actions">
+        <h2 id="driver-heading">Delivery driver</h2>
+        <button id="driver-sign-out" class="secondary" type="button" hidden>Sign out driver</button>
+      </div>
+      <form id="driver-login-form">
+        <h3>Driver sign in</h3>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in as driver</button>
+      </form>
+      <p id="driver-message" class="message" role="status"></p>
+      <div id="driver-delivery-list" aria-live="polite" hidden></div>
+    </section>
   </main>
 
   <script>
@@ -255,6 +270,10 @@
     const managerSignOutButton = document.querySelector("#manager-sign-out");
     const managerMessage = document.querySelector("#manager-message");
     const managerOrderList = document.querySelector("#manager-order-list");
+    const driverLoginForm = document.querySelector("#driver-login-form");
+    const driverSignOutButton = document.querySelector("#driver-sign-out");
+    const driverMessage = document.querySelector("#driver-message");
+    const driverDeliveryList = document.querySelector("#driver-delivery-list");
     let signedInCustomer = null;
     let currentFilters = {};
     const orderTransitions = {
@@ -298,6 +317,13 @@
     async function managerRequestJson(url, options = {}) {
       const headers = new Headers(options.headers || {});
       const token = sessionStorage.getItem("manager_access_token");
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      return requestJson(url, { ...options, headers });
+    }
+
+    async function driverRequestJson(url, options = {}) {
+      const headers = new Headers(options.headers || {});
+      const token = sessionStorage.getItem("driver_access_token");
       if (token) headers.set("Authorization", `Bearer ${token}`);
       return requestJson(url, { ...options, headers });
     }
@@ -498,6 +524,69 @@
       } catch (error) {
         managerMessage.textContent = `Could not load orders: ${error.message}`;
       }
+    }
+
+    function setDriverSignedIn(authenticated) {
+      driverLoginForm.hidden = authenticated;
+      driverSignOutButton.hidden = !authenticated;
+      driverDeliveryList.hidden = !authenticated;
+      if (!authenticated) driverDeliveryList.replaceChildren();
+    }
+
+    async function loadDriverDeliveries() {
+      try {
+        const deliveries = await driverRequestJson("/deliveries/me");
+        driverDeliveryList.replaceChildren();
+        driverMessage.textContent = "";
+        if (!deliveries.length) {
+          addText(driverDeliveryList, "p", "No deliveries are assigned to you.", "muted");
+          return;
+        }
+
+        for (const delivery of deliveries) {
+          const row = document.createElement("article");
+          row.className = "order-card";
+          const status = delivery.status.replace(/_/g, " ");
+          addText(row, "p", `Order #${delivery.order_id} — ${status}`);
+
+          const actions = document.createElement("div");
+          actions.className = "actions";
+          if (delivery.status === "assigned") {
+            addDeliveryAction(actions, delivery.id, "picked_up", "Mark picked up");
+          } else if (delivery.status === "picked_up") {
+            addDeliveryAction(actions, delivery.id, "in_transit", "Mark in transit");
+            addDeliveryAction(actions, delivery.id, "delivered", "Mark delivered");
+          } else if (delivery.status === "in_transit") {
+            addDeliveryAction(actions, delivery.id, "delivered", "Mark delivered");
+          }
+          row.append(actions);
+          driverDeliveryList.append(row);
+        }
+      } catch (error) {
+        driverMessage.textContent = `Could not load deliveries: ${error.message}`;
+      }
+    }
+
+    function addDeliveryAction(parent, deliveryId, status, label) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        driverMessage.textContent = "";
+        try {
+          await driverRequestJson(`/deliveries/${deliveryId}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status })
+          });
+          await loadDriverDeliveries();
+        } catch (error) {
+          button.disabled = false;
+          driverMessage.textContent = `Could not update delivery: ${error.message}`;
+        }
+      });
+      parent.append(button);
     }
 
     async function addItemToCart(itemId) {
@@ -705,6 +794,34 @@
       managerMessage.textContent = "Manager signed out.";
     });
 
+    driverLoginForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      driverMessage.textContent = "Signing in…";
+      const values = new FormData(driverLoginForm);
+      try {
+        const result = await requestJson("/drivers/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: values.get("email"),
+            password: values.get("password")
+          })
+        });
+        sessionStorage.setItem("driver_access_token", result.access_token);
+        driverLoginForm.reset();
+        setDriverSignedIn(true);
+        await loadDriverDeliveries();
+      } catch (error) {
+        driverMessage.textContent = `Could not sign in: ${error.message}`;
+      }
+    });
+
+    driverSignOutButton.addEventListener("click", () => {
+      sessionStorage.removeItem("driver_access_token");
+      setDriverSignedIn(false);
+      driverMessage.textContent = "Driver signed out.";
+    });
+
     document.querySelector("#clear-cart").addEventListener("click", async () => {
       try {
         await requestJson("/customers/me/cart", { method: "DELETE" });
@@ -763,6 +880,10 @@
     if (sessionStorage.getItem("manager_access_token")) {
         setManagerSignedIn(true);
         loadManagerOrders();
+    }
+    if (sessionStorage.getItem("driver_access_token")) {
+      setDriverSignedIn(true);
+      loadDriverDeliveries();
     }
     loadRestaurants();
   </script>

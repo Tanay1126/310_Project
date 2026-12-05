@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app import repositories
 from app.main import app
+from app.repositories import delivery_repository, driver_repository
 
 
 client = TestClient(app)
@@ -80,6 +81,27 @@ def isolated_workflow_data(
         isolated_file = tmp_path / filename
         isolated_file.write_bytes((source_data / filename).read_bytes())
         monkeypatch.setattr(repository, field, isolated_file)
+
+    drivers_file = tmp_path / "drivers.json"
+    drivers_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": 1,
+                    "name": "Test Driver",
+                    "email": "driver@example.com",
+                    "role": "driver",
+                    "active": True,
+                }
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    deliveries_file = tmp_path / "deliveries.json"
+    deliveries_file.write_text("[]\n", encoding="utf-8")
+    monkeypatch.setattr(driver_repository, "driver_file", drivers_file)
+    monkeypatch.setattr(delivery_repository, "delivery_file", deliveries_file)
 
 
 def register_customer(email: str = "customer@example.com") -> dict:
@@ -236,6 +258,72 @@ def test_integration_customer_menu_cart_checkout_preserves_order_snapshot(
     assert persisted_orders[0]["id"] == order["id"]
     assert persisted_orders[0]["restaurant_name"] == "Sushi Place"
     assert persisted_orders[0]["created_at"] == order["created_at"]
+    persisted_deliveries = json.loads(
+        delivery_repository.delivery_file.read_text()
+    )
+    assert len(persisted_deliveries) == 1
+    assert persisted_deliveries[0]["order_id"] == order["id"]
+    assert persisted_deliveries[0]["driver_id"] == 1
+    assert persisted_deliveries[0]["status"] == "assigned"
+
+
+def test_checkout_requires_active_driver_and_keeps_cart(
+    isolated_workflow_data: None,
+) -> None:
+    register_customer()
+    headers = {"Authorization": f"Bearer {sign_in()}"}
+    client.post(
+        "/customers/me/cart/items",
+        headers=headers,
+        json={"item_id": 1111, "quantity": 1},
+    )
+    driver_repository.driver_file.write_text("[]\n", encoding="utf-8")
+
+    response = client.post("/customers/me/checkout", headers=headers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "No active drivers are available for this order"
+    assert json.loads(repositories.cart_repository.order_file.read_text()) == []
+    assert json.loads(delivery_repository.delivery_file.read_text()) == []
+    assert client.get("/customers/me/cart", headers=headers).json()["items"]
+
+
+def test_checkout_balances_assignments_between_active_drivers(
+    isolated_workflow_data: None,
+) -> None:
+    driver_repository.driver_file.write_text(
+        json.dumps(
+            [
+                {
+                    "id": 1,
+                    "name": "First",
+                    "email": "first@example.com",
+                    "role": "driver",
+                    "active": True,
+                },
+                {
+                    "id": 2,
+                    "name": "Second",
+                    "email": "second@example.com",
+                    "role": "driver",
+                    "active": True,
+                },
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    register_customer()
+    headers = {"Authorization": f"Bearer {sign_in()}"}
+
+    first_order = place_order(headers)
+    second_order = place_order(headers)
+
+    deliveries = json.loads(delivery_repository.delivery_file.read_text())
+    assert [(delivery["order_id"], delivery["driver_id"]) for delivery in deliveries] == [
+        (first_order["id"], 1),
+        (second_order["id"], 2),
+    ]
 
 
 def test_regression_unavailable_menu_item_prevents_checkout_and_keeps_cart(
@@ -299,6 +387,7 @@ def test_checkout_order_persistence_failure_keeps_cart_and_creates_no_order(
     assert response.status_code == 500
     assert client.get("/customers/me/cart", headers=headers).json() == original_cart
     assert json.loads(repositories.cart_repository.order_file.read_text()) == []
+    assert json.loads(delivery_repository.delivery_file.read_text()) == []
 
 
 def test_cart_quantity_remove_clear_and_empty_checkout(
