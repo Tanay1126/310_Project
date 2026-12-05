@@ -75,3 +75,15 @@ AI GENERATED
 
 Added tests for staffing and authorization
 AI GENERATED
+
+
+Gabriel
+
+Implemented app changes to allow for users with the driver role to update their own orders. Does not allow drivers to update other drivers' orders. Tests included.
+AI GENERATED
+
+Implemented automated assignment of drivers to newly placed orders. Orders rejected if no drivers are available. Tests included.
+AI GENERATED
+
+Created tests for the implemented delivery system, testing deliveries and drivers. Also created tests for the updated Order object.
+AI GENERATED
