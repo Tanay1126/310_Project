@@ -76,8 +76,23 @@ AI GENERATED
 Added tests for staffing and authorization
 AI GENERATED
 
+<<<<<<< HEAD
 Docker verification and frontend matching along with README
 AI GENERATED
+=======
+Implemented user stories E
+AI GENERATED
+
+Seeked refactoring and restructuring advice from copilot
+AI ASSISTED
+
+Updated repo layer structure 
+AI GENERATED
+
+Added persisntence layering and workflow tests
+AI GENERATED
+
+>>>>>>> 61415ea51a1e454186968ae0981eae849cb94516
 
 Gabriel
 
